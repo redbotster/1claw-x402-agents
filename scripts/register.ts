@@ -30,7 +30,9 @@ const { values: a, positionals } = parseArgs({
     treasury: { type: "string" },
     vault: { type: "string" },
     network: { type: "string", default: "eip155:84532" },
-    preset: { type: "string", default: "small" },
+    preset: { type: "string" },
+    /** Keep the runtime always on (1Claw requires preset medium or larger). */
+    "keep-warm": { type: "boolean", default: false },
     "dry-run": { type: "boolean", default: false },
     /** Create everything but keep the directory listing hidden (for testing before the runtime is live). */
     private: { type: "boolean", default: false },
@@ -143,7 +145,7 @@ const env_public: Record<string, string> = {
   AGENT: agent.slug,
   PUBLIC_URL: publicUrl,
   PAY_TO: wallet.address, // cross-checked against the 1Claw key at boot; mismatch = refuse to start
-  ONECLAW_AGENT_ID: agentId,
+  // ONECLAW_AGENT_ID, ONECLAW_AGENT_TOKEN and PORT are injected by 1Claw at runtime start.
   X402_NETWORK: a.network!,
   NODE_ENV: "production",
   ...((a.vault ?? readVaultId()) ? { ONECLAW_VAULT_ID: (a.vault ?? readVaultId())! } : {}),
@@ -152,11 +154,11 @@ const runtimeBody = {
   name: agent.slug,
   slug: agent.slug,
   agent_id: agentId,
-  preset: a.preset,
+  preset: a.preset ?? (a["keep-warm"] ? "medium" : "small"),
   expose_http: true,
   http_port: 8000,
   inbound_auth: "public", // x402 is the auth: anyone can call, every paid call settles first
-  keep_warm: true,
+  keep_warm: a["keep-warm"],
   env_public,
   ...(a.image ? { image: a.image } : {}),
   ...(a["source-repo"]
@@ -184,6 +186,7 @@ if (!a.image && !a["source-repo"] && !runtimeId) {
   const rt = await api<{ id: string; public_url?: string }>("POST", "/v1/runtimes", runtimeBody);
   runtimeId = rt.id;
   save({ runtimeId, publicUrl });
+  await api("POST", `/v1/runtimes/${runtimeId}/start`); // created runtimes start stopped
   console.log(`  created ${runtimeId} → ${rt.public_url ?? publicUrl}`);
 }
 

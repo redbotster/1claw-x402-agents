@@ -105,9 +105,11 @@ npm run register -- edgar-ledger --private
 # 2. Put CDP + Pipeworx keys in a 1Claw vault and let the agent read them
 npm run vault
 
-# 3. Create the Cloud Runtime from this repo
+# 3. Create and start the Cloud Runtime from this repo
+#    (add --keep-warm for always-on; 1Claw then needs preset medium or larger)
 npm run register -- edgar-ledger --private \
   --source-repo https://github.com/redbotster/1claw-x402-agents --network eip155:84532
+#    A new {slug}.run.1claw.co subdomain needs 15 to 60 minutes for its TLS certificate.
 
 # 4. Check it is live and paid into the right wallet, then list it publicly
 npm run wallets
@@ -124,7 +126,7 @@ npm run register -- edgar-ledger
 | Listing: public and discoverable, or hidden with `--private` | `PATCH /v1/agents/{id}/discovery` |
 | Runtime: Node template, clones this repo, `npm ci && npm run build && node dist/src/server.js`, `inbound_auth: "public"` (x402 is the auth) | `POST /v1/runtimes` |
 
-The runtime gets only non-secret settings in `env_public`: `AGENT`, `PAY_TO`, `ONECLAW_AGENT_ID`, `ONECLAW_VAULT_ID`, `X402_NETWORK`, `PUBLIC_URL`. Secrets are read at boot from the vault, using the agent token that 1Claw injects.
+The runtime gets only non-secret settings in `env_public`: `AGENT`, `PAY_TO`, `ONECLAW_VAULT_ID`, `X402_NETWORK`, `PUBLIC_URL`. 1Claw injects `ONECLAW_AGENT_ID`, `ONECLAW_AGENT_TOKEN` and `PORT` itself. Secrets are read at boot from the vault, using that agent token.
 
 `.1claw/state.json` and `.1claw/vault.json` hold ids and public addresses only. They are committed on purpose, because the wallet audit uses them.
 
