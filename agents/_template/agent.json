@@ -1,0 +1,35 @@
+{
+  "slug": "example-agent",
+  "name": "Example Agent",
+  "tagline": "One line on what this agent answers, under 90 characters",
+  "description": "1-3 sentences, under 300 characters. Used as the meta description, the A2A card description and the MCP server description.",
+  "about": "Long-form copy for the landing page and the 1Claw public_description (max 2000 chars). Who uses this agent, what questions it answers, and why the upstream source is authoritative.",
+  "version": "1.0.0",
+  "upstream": {
+    "provider": "pipeworx",
+    "pack": "edgar",
+    "sourceName": "Upstream Source Name",
+    "sourceUrl": "https://example.com",
+    "attribution": "Source: Upstream Source Name (https://example.com)."
+  },
+  "tags": ["x402", "mcp", "a2a", "data"],
+  "keywords": ["Upstream Source API", "Upstream Source MCP server"],
+  "faq": [
+    { "q": "A question buyers actually search for?", "a": "A direct, one-paragraph answer. Answer engines quote these verbatim." }
+  ],
+  "tools": [
+    {
+      "name": "example_tool",
+      "upstreamTool": "edgar_company_snapshot",
+      "title": "Example Tool",
+      "summary": "One sentence: what this call returns.",
+      "description": "Full description shown to MCP clients and A2A callers.",
+      "inputSchema": { "type": "object", "properties": { "query": { "type": "string", "description": "What to look up" } }, "required": ["query"] },
+      "price": "$0.01",
+      "upstreamCostUsd": 0.005,
+      "examples": [{ "query": "example" }],
+      "tags": [],
+      "license": { "redistribution": "public-domain", "note": "State the upstream licence and why resale is allowed." }
+    }
+  ]
+}

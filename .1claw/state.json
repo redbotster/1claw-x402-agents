@@ -1,0 +1,10 @@
+{
+  "edgar-ledger": {
+    "agentId": "c1e310b5-1b62-434a-9774-ca2e89ebdb50",
+    "walletAddress": "0x234685e642A965888682d22D11B669c4aE2C3503",
+    "signingKeyId": "384c0ecb-32e4-48d0-9820-34f94e2c0e79",
+    "publicUrl": "https://edgar-ledger.run.1claw.co",
+    "treasury": "0x3BB765B970B7Ca503dc26573f9E07cA1E88A218D",
+    "updatedAt": "2026-12-08T22:55:55.919Z"
+  }
+}

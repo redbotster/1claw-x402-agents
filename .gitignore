@@ -1,0 +1,21 @@
+# dependencies / build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# secrets: never commit
+.env
+.env.*
+!.env.example
+.1claw/secrets/
+*.pem
+*.key
+*.p12
+cdp_api_key*.json
+
+# local / OS
+.DS_Store
+*.log
+.vscode/
+.idea/
+coverage/

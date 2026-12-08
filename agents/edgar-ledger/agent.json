@@ -1,0 +1,429 @@
+{
+  "slug": "edgar-ledger",
+  "name": "Edgar Ledger",
+  "tagline": "SEC filings, financials and insider trades for AI agents",
+  "description": "Edgar Ledger gives AI agents live SEC EDGAR data: company filings, XBRL financials, full-text search, insider trades and 13F holdings. Pay per call in USDC with x402, no API key.",
+  "about": "Edgar Ledger is a data agent for anyone who needs primary-source facts about US public companies: analysts, research agents, trading bots and due-diligence workflows. Ask for a ticker and get the company identity, recent 10-K, 10-Q and 8-K filings and headline financials in one call; search the full text of every SEC filing; pull a single XBRL metric across years; or see Form 4 insider buying and selling and 13F institutional holdings. Every answer comes from SEC EDGAR at the time of the call, with accession numbers you can cite.",
+  "version": "1.0.0",
+  "upstream": {
+    "provider": "pipeworx",
+    "pack": "edgar",
+    "sourceName": "SEC EDGAR",
+    "sourceUrl": "https://www.sec.gov/edgar/search/",
+    "attribution": "Source: SEC EDGAR (https://www.sec.gov/edgar/search/)."
+  },
+  "tags": [
+    "sec",
+    "edgar",
+    "financial-filings",
+    "10-k",
+    "insider-trading",
+    "13f",
+    "x402",
+    "mcp",
+    "a2a",
+    "finance-data"
+  ],
+  "keywords": [
+    "SEC EDGAR API",
+    "EDGAR MCP server",
+    "SEC filings API for AI agents",
+    "XBRL financial data API",
+    "insider trading data API",
+    "13F holdings API",
+    "10-K API",
+    "x402 financial data"
+  ],
+  "faq": [
+    {
+      "q": "How can an AI agent read SEC filings?",
+      "a": "Connect Edgar Ledger as an MCP server or call it over A2A. The edgar_company_snapshot tool resolves a ticker or company name to its CIK and returns recent filings and headline XBRL financials in one call."
+    },
+    {
+      "q": "Can I get insider trading (Form 4) data through an API?",
+      "a": "Yes. edgar_insider_transactions returns Form 4 insider buys and sells for a company straight from SEC EDGAR, priced per call with x402."
+    },
+    {
+      "q": "Is SEC EDGAR data free to reuse?",
+      "a": "SEC EDGAR filings are US government records and are not subject to copyright. Edgar Ledger charges for retrieval, normalization and delivery to agents, not for the records themselves."
+    }
+  ],
+  "tools": [
+    {
+      "name": "edgar_company_snapshot",
+      "upstreamTool": "edgar_company_snapshot",
+      "title": "Company Snapshot",
+      "summary": "A US public company's SEC identity, recent filings and headline financials in one call.",
+      "description": "ONE CALL for \"give me the SEC picture on $TICKER\" / \"what has $COMPANY filed recently and what are its numbers\" / \"pull the filings and financials for X\". Resolves a ticker, company name or CIK and returns, from SEC EDGAR, the three things callers otherwise chain by hand across edgar_ticker_to_cik -> edgar_company_filings -> edgar_company_concept: the identity (cik, company_name, tickers, SIC code and description, state of incorporation, fiscal year end), the recent filings list (accession numbers, form types, filing dates, document links, by default the substantive forms 10-K/10-Q/8-K/20-F/40-F/6-K/DEF 14A, so insider Form 4 noise is excluded; pass `form_type` for one form or \"all\"), and the headline XBRL figures from the latest annual report (revenue, net income, operating income, gross profit, assets, liabilities, equity, cash, EPS, shares, R&D, each resolved to the concept the filer CURRENTLY reports under, with retired concepts listed separately as stale). Send the company as `ticker_or_cik`; `cik` / `ticker` are accepted aliases. A filer with no XBRL facts (a fund, a trust, a foreign private issuer on paper forms) still returns its filings, with `financials_status: \"unavailable\"` and a reason, not an error. Drill down from here: edgar_filing_text for a filing's text, edgar_company_concept for one metric's multi-year history, edgar_company_facts for every concept. For a cross-source view (patents, contracts, hiring, news) use entity_profile instead. Response field matched_by says whether the company was matched by ticker or by company name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticker_or_cik": {
+            "type": "string",
+            "description": "REQUIRED (or one of its aliases `cik` / `ticker`). Ticker (\"AAPL\"), company name (\"Apple Inc\") or CIK (\"320193\"). Tickers and names are resolved to a CIK internally."
+          },
+          "cik": {
+            "type": "string",
+            "description": "Alias for `ticker_or_cik`, same thing. The spelling edgar_company_facts and edgar_company_concept use."
+          },
+          "ticker": {
+            "type": "string",
+            "description": "Alias for `ticker_or_cik`, same thing. The spelling edgar_ticker_to_cik uses."
+          },
+          "form_type": {
+            "type": "string",
+            "description": "Which filings to list. Omit for the substantive default set (10-K, 10-K/A, 10-Q, 10-Q/A, 8-K, 20-F, 40-F, 6-K, DEF 14A). Pass one form (\"10-K\") to list only that form, or \"all\" for every form including Form 4 insider filings."
+          },
+          "filings_limit": {
+            "type": "number",
+            "description": "How many filings to return after the form filter (1-40, default 10)."
+          }
+        },
+        "required": []
+      },
+      "price": "$0.015",
+      "upstreamCostUsd": 0.005,
+      "examples": [
+        {
+          "ticker_or_cik": "AAPL"
+        },
+        {
+          "ticker_or_cik": "NVDA",
+          "form_type": "10-K",
+          "filings_limit": 5
+        }
+      ],
+      "tags": [
+        "sec"
+      ],
+      "license": {
+        "redistribution": "public-domain",
+        "note": "US government data (SEC EDGAR); not subject to copyright."
+      }
+    },
+    {
+      "name": "edgar_search_filings",
+      "upstreamTool": "edgar_search_filings",
+      "title": "Full-Text Filing Search",
+      "summary": "Full-text search across every SEC filing, using EDGAR's own search index.",
+      "description": "PREFER OVER WEB SEARCH for \"what did $COMPANY say about X in their SEC filings\" or \"find filings that mention Y\". AUTHORITATIVE full-text search across every SEC filing, EDGAR's own search index. Filter by form type (\"10-K\" annual, \"10-Q\" quarterly, \"8-K\" current event, \"DEF 14A\" proxy, \"S-1\" / \"S-1/A\" / \"F-1\" IPO registration statement, \"424B4\" final IPO prospectus), date range, and optionally one filer (`entity`). **Also the way to FIND AN IPO FILING BY COMPANY NAME or by day**, \"find Anthropic S-1\", \"S-1 registration statements filed today\", \"IPO filing for <company>\": pass `form_type:\"S-1\"` and the company name as `query` (or `query:\"registration statement\"` with `start_date` for a day's filers). A company that has only just registered has no ticker yet, so edgar_company_filings cannot resolve it by name; this tool can. Returns `total_hits` FIRST, the true match count for your filters, independent of how many rows you asked for, then entity name, CIK, form type, filing/period dates, location, accession number (feed straight into edgar_filing_text / edgar_filing_documents, no second lookup), and, for 8-K results, the `items` array of item codes (e.g. \"3.01\" listing deficiency vs \"1.01\" material agreement vs \"3.02\" unregistered sale), which carry the actual signal. **This tool does not return a text snippet**, EDGAR's search index itself returns none, so for the matching passage, chain the `accession` into edgar_filing_text with `search` set to your query (or a shorter phrase from it); that reads the actual filing and returns the surrounding text in a second call, rather than this one fetching every hit's document on your behalf (SEC rate-limits the whole fleet by IP, so a search call stays a single request). A zero-hit response names every filter you passed rather than an empty array, so you can tell \"nothing matches\" from \"a filter was silently dropped\". Use when you need to find filings matching a topic across the whole market, or a filer you can name but cannot give a ticker or CIK for; for a company whose ticker or CIK you have, edgar_company_filings lists its filings directly.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search query (e.g., \"artificial intelligence\", \"Tesla revenue\")"
+          },
+          "form_type": {
+            "type": "string",
+            "description": "Filter by SEC form type (e.g., \"10-K\", \"10-Q\", \"8-K\", \"DEF 14A\", \"S-1\" for an IPO registration statement, \"424B4\" for the final IPO prospectus). Omit for all types."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "Start date in YYYY-MM-DD format (e.g., \"2024-01-01\"). If you pass this without `end_date`, `end_date` is defaulted to today rather than silently ignored."
+          },
+          "end_date": {
+            "type": "string",
+            "description": "End date in YYYY-MM-DD format (e.g., \"2024-12-31\"). If you pass this without `start_date`, `start_date` is defaulted to EDGAR full-text search's coverage floor (2001-01-01) rather than silently ignored."
+          },
+          "entity": {
+            "type": "string",
+            "description": "Narrow results to ONE filer, by ticker (\"AAPL\"), company name (\"Apple Inc.\"), or CIK (\"320193\"), omit to search across every filer. Aliases `ticker_or_cik` / `cik` / `ticker` are also accepted, the spellings this pack's other tools use for the same thing."
+          },
+          "ticker_or_cik": {
+            "type": "string",
+            "description": "Alias for `entity`."
+          },
+          "cik": {
+            "type": "string",
+            "description": "Alias for `entity`."
+          },
+          "ticker": {
+            "type": "string",
+            "description": "Alias for `entity`."
+          },
+          "limit": {
+            "type": "number",
+            "description": "Number of results to return (1-40, default 10)"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "price": "$0.015",
+      "upstreamCostUsd": 0.005,
+      "examples": [
+        {
+          "query": "artificial intelligence",
+          "form_type": "10-K",
+          "start_date": "2024-01-01",
+          "end_date": "2024-12-31",
+          "limit": 20
+        },
+        {
+          "query": "Tesla revenue",
+          "limit": 10
+        },
+        {
+          "query": "artificial intelligence",
+          "entity": "AAPL",
+          "limit": 3
+        }
+      ],
+      "tags": [
+        "sec"
+      ],
+      "license": {
+        "redistribution": "public-domain",
+        "note": "US government data (SEC EDGAR); not subject to copyright."
+      }
+    },
+    {
+      "name": "edgar_company_concept",
+      "upstreamTool": "edgar_company_concept",
+      "title": "XBRL Metric History",
+      "summary": "One financial metric for a US public company across every period it has reported, from SEC XBRL.",
+      "description": "AUTHORITATIVE historical financials for any US public company. Source: SEC XBRL filings (the official numbers companies file, not third-party scrapes). Send the company as `cik`, that argument takes a TICKER (\"AAPL\") or a CIK (\"320193\"), and `ticker` / `ticker_or_cik` are accepted as aliases for it, plus the metric as `concept` (alias `metric`), which takes ONE OF TWO KINDS of value. (1) An exact XBRL tag, spelled exactly as the tag is (case-sensitive): NetIncomeLoss, Assets, Liabilities, StockholdersEquity, EarningsPerShareDiluted, LongTermDebt, Cash. A spelling that is exactly a known tag is an exact-tag request: if this filer does not report that tag a different one may be served, and then the answer says so (`concept_substituted`, `substitution_note`). (2) A friendly name in lowercase or spaced words: \"revenue\", \"net income\", \"cash\", \"long term debt\", \"eps diluted\", \"shares outstanding\". It resolves to the tag this filer currently reports and says which in `alias_note`. Note the difference: \"Cash\" is the exact tag Cash, \"cash\" is the friendly name. When a friendly name serves a tag whose newest period is more than two quarters behind the filer's newest 10-K/10-Q, the answer carries `staleness` (served tag and period, the filer's newest period, the gap in days): `latest` is then not the filer's current figure. The tool resolves the right XBRL tag for that filer (post-ASC-606 companies use RevenueFromContractWithCustomerExcludingAssessedTax instead of \"Revenues\", etc.). Returns both ANNUAL (10-K) and QUARTERLY (10-Q) values by default, each labeled with fiscal_period and form, newest first, PLUS a `latest` field holding the single freshest data point. Every row also carries `period_start`/`period_end`/`duration_days` so the window a value covers is never ambiguous. Q4 rows are DERIVED (FY minus Q1-Q3, marked derived:true) because SEC filers never report a standalone Q4 fact, so \"revenue Q4 2024\" questions are answerable directly from `values`, and they are kept under period:\"quarterly\" too, where `latest` is the derived Q4 once the 10-K is in. Every derived row carries `derivation` (\"fy_minus_quarters\" exact, \"fy_minus_quarters_approximate\" for per-share earnings because share counts move, \"ytd_minus_prior_ytd\" for a quarter taken from cumulative figures); as-filed rows carry no `derivation`. If a Q4 cannot be derived (a quarter missing, a ratio or weighted-average unit that does not add, a dividend-per-share fiscal-year figure that is the per-quarter rate rather than a sum: code rate_not_additive, or a per-share figure whose fiscal year and quarters sit on different bases across a stock split: code split_in_year). A derived per-share Q4 is checked against the recorded stock splits; if that lookup fails on a call, those rows carry `split_check`: \"unavailable\" and the body declares `coverage` {complete:false}, so retry rather than trust them as checked) none is fabricated and `q4_not_derived` says why. Every as-filed row also says whether its figure was later restated: `restated` is true when a later filing reports the same period with a DIFFERENT number (a re-report of the same number is false), and `first_filed` ({value, form, filed, accession}) is the earliest filing's fact, while `value`/`form`/`filed`/`accession` stay the latest filing's. Derived rows carry `restated` true if any input was restated. `limit` caps the rows returned (newest first, after all derivation and filtering) and the response states `total_periods` and `returned`. To reproduce a past report exactly, pass `as_of` (YYYY-MM-DD): only facts filed on or before that date are used, so a later restatement cannot change it. Every row has `duration`: \"quarter\", \"ytd\", \"fy\", \"instant\" (balance-sheet) or \"other\". `latest` with no period filter is the newest fact of any span, so it can be the FY total; `latest_quarter` is the newest discrete quarter, derived Q4 included, whatever the calendar. Under period:\"quarterly\", `annual_values` holds the FY rows, not quarterly ones. CASH-FLOW-STATEMENT concepts (OperatingCashFlow, Capex and siblings) are filed CUMULATIVELY by most filers, a 10-Q's six-month figure is reported under the SAME period label the discrete quarter would use. Those rows are labeled `fiscal_period` \"H1\" (six months) or \"9M\" (nine months) with `ytd:true`, never \"Q2\"/\"Q3\" bare, and a discrete-quarter sibling (`derived:true`, e.g. Q2 = H1 minus Q1) is added alongside so \"capex Q2\" is still answerable without presenting the six-month total as a quarter. Income-statement lines (Revenue, NetIncomeLoss) are usually filed quarter-only already and are unaffected. For one specific period, pass `fiscal_year` and/or `fiscal_period` as ARGUMENTS and the values array comes back filtered to it (they are also the names of the fields on each returned row, which is what to match on if you ask for every period instead); do not default to `latest` for a period question. Use `latest` for point-in-time metrics like cash, runway, and debt, it is the newest 10-Q when one is more recent than the last 10-K, so a stale annual figure never masks a newer quarter; for a YTD-shaped concept, `latest` prefers the discrete derived quarter over the as-filed cumulative figure, so it is never silently a 2-3x-too-large number. Use for \"what was AAPL's revenue in 2024\", \"NVDA's latest cash position\", \"show me long-term debt trend\", anything where you need the SEC-filed number rather than an estimate. A retired or reassigned ticker returns found:false with empty_reason ticker_not_current and the nearest company-name candidates, never a different company.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cik": {
+            "type": "string",
+            "description": "REQUIRED (or one of its aliases `ticker` / `ticker_or_cik`). Ticker (e.g., \"AAPL\") or CIK number (e.g., \"320193\"). Tickers are auto-resolved."
+          },
+          "concept": {
+            "type": "string",
+            "description": "REQUIRED (alias `metric`). Metric name. Common: \"Revenue\" / \"Revenues\", \"NetIncomeLoss\", \"Cash\", \"Assets\", \"Liabilities\", \"StockholdersEquity\", \"EarningsPerShareDiluted\", \"LongTermDebt\", \"SharesOutstanding\" (newest cover-page count, dei; for a filer with several share classes the answer also carries `share_classes`, one row per class from the filing's cover page with its count, date, accession and listing, plus `share_classes_total` only when every class has a count; `coverage_bound` flags `latest` only when the per-class counts are more than 100 days newer and differ in value), \"Capex\", \"OperatingCashFlow\", \"ResearchAndDevelopment\", \"SGA\", \"CostOfRevenue\", \"DilutedShares\", \"PublicFloat\". Exact us-gaap or dei tag names also work."
+          },
+          "period": {
+            "type": "string",
+            "description": "Which reporting periods to return: \"all\" (default, annual 10-K + quarterly 10-Q), \"annual\" (10-K/20-F/40-F only), or \"quarterly\" (discrete quarters: 10-Q facts plus the derived Q4, no 10-K rows in `values`). Point-in-time metrics (cash/runway/debt) usually want the default so the freshest quarter is included; use \"annual\" for clean year-over-year trends.",
+            "enum": [
+              "all",
+              "annual",
+              "quarterly"
+            ]
+          },
+          "fiscal_year": {
+            "type": "string",
+            "description": "Optional filter: return only rows for this fiscal year, e.g. \"2024\". This is the filer's OWN fiscal year label (NVDA's FY2024 ended Jan 2024), not a calendar year. Unmatched years are reported with the years that ARE available rather than as an empty result."
+          },
+          "fiscal_period": {
+            "type": "string",
+            "description": "Optional filter: return only rows for this period within the fiscal year, \"FY\" (annual), \"Q1\", \"Q2\", \"Q3\", \"Q4\" (derived: FY minus Q1-Q3), \"H1\" (six-month year-to-date, cash-flow-statement concepts only), or \"9M\" (nine-month year-to-date). Combine with fiscal_year for a single figure. Asking for \"Q2\"/\"Q3\" on a concept this filer reports cumulatively returns the DERIVED discrete quarter, not the H1/9M total.",
+            "enum": [
+              "FY",
+              "Q1",
+              "Q2",
+              "Q3",
+              "Q4",
+              "H1",
+              "9M"
+            ]
+          },
+          "limit": {
+            "type": "number",
+            "description": "Optional: return at most this many rows in `values` (and `annual_values`), newest first, a whole number from 1 to 1000. Omit for every row (the default, unchanged). The cut is made AFTER derived Q4 rows, the one-row-per-period collapse, `as_of` and the fiscal_year/fiscal_period filters, so limit 1 under period \"quarterly\" is the derived newest quarter. `latest` and `latest_quarter` ignore it. The response states `total_periods` (rows before the cut) and `returned`, so a short history is distinguishable from a truncated one.",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "as_of": {
+            "type": "string",
+            "description": "Optional date, YYYY-MM-DD: return each period's figure as it was KNOWN on that date, using only facts filed on or before it. A period first filed after as_of is absent, a figure restated after as_of shows its earlier value, and derived rows (Q4 = FY minus Q1-Q3, quarters taken from YTD) and `latest` / `latest_quarter` are computed from those facts only. Echoed back as `as_of`. A date before the filer's first filing of this concept returns empty_reason \"as_of_before_first_filing\" with `earliest_filed`. Omit for the current figures."
+          },
+          "ticker": {
+            "type": "string",
+            "description": "Alias for `cik`, same thing, a ticker or a CIK. Declared because sibling SEC tools name this argument differently (edgar_fund_holdings uses `ticker`, edgar_company_filings uses `ticker_or_cik`) and a caller filling arguments from prose reaches for whichever it read; all three spellings work here."
+          },
+          "ticker_or_cik": {
+            "type": "string",
+            "description": "Alias for `cik`, the spelling used by edgar_company_filings, edgar_insider_transactions and edgar_product_revenue."
+          },
+          "metric": {
+            "type": "string",
+            "description": "Alias for `concept`, the word this tool's own description uses for the thing you are asking about."
+          }
+        },
+        "required": []
+      },
+      "price": "$0.015",
+      "upstreamCostUsd": 0.005,
+      "examples": [
+        {
+          "cik": "320193",
+          "concept": "Revenue"
+        },
+        {
+          "cik": "AAPL",
+          "concept": "long term debt"
+        },
+        {
+          "cik": "1652044",
+          "concept": "NetIncomeLoss"
+        },
+        {
+          "cik": "DOV",
+          "concept": "NetIncomeLoss",
+          "period": "annual",
+          "fiscal_year": "2024",
+          "fiscal_period": "FY"
+        },
+        {
+          "cik": "CAPR",
+          "concept": "Cash"
+        },
+        {
+          "cik": "AAPL",
+          "concept": "Revenues",
+          "period": "quarterly"
+        },
+        {
+          "cik": "AAPL",
+          "concept": "Revenues",
+          "period": "quarterly",
+          "as_of": "2026-10-31"
+        },
+        {
+          "cik": "KO",
+          "concept": "Revenue",
+          "period": "quarterly",
+          "fiscal_year": "2019",
+          "fiscal_period": "Q1",
+          "as_of": "2019-12-31"
+        },
+        {
+          "cik": "AAPL",
+          "concept": "Revenue",
+          "period": "quarterly",
+          "limit": 3
+        }
+      ],
+      "tags": [
+        "sec"
+      ],
+      "license": {
+        "redistribution": "public-domain",
+        "note": "US government data (SEC EDGAR); not subject to copyright."
+      }
+    },
+    {
+      "name": "edgar_insider_transactions",
+      "upstreamTool": "edgar_insider_transactions",
+      "title": "Insider Transactions (Form 4)",
+      "summary": "Who bought or sold a company's stock as an insider, from SEC Forms 3, 4 and 5.",
+      "description": "AUTHORITATIVE insider trading activity (SEC Form 3/4/5) for a US public company, who bought or sold, how many shares, at what price, and what they hold now. Send the company as `ticker_or_cik`, a ticker (\"TSLA\") or a CIK, and `cik` / `ticker` are accepted as aliases for it. Returns each recent Form 4 filing parsed into structured transactions: reporting owner + role (director/officer/10% holder), whether the filing was made under a Rule 10b5-1 trading plan (`rule_10b5_1_plan`: true/false, or null for filings before April 2023 that predate the checkbox) with the plan adoption date and footnote text when the filer states them, transaction code (P=open-market purchase, S=sale, A=grant/award, M=option exercise, G=gift, F=tax-withholding), shares, price per share, acquired/disposed, and shares owned after. Use for \"insider buying at $TICKER\", \"did executives sell recently\", \"latest Form 4 activity\". Open-market purchases (code P) are the strongest conviction signal; awards (code A) are routine comp. Returns the newest filings first; `from`/`to` (filing date, YYYY-MM-DD) bound the window and `next_cursor` pages through all of it. For the raw filing list use edgar_company_filings with form_type:\"4\". A retired or reassigned ticker returns found:false with empty_reason ticker_not_current and the nearest company-name candidates, never a different company.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticker_or_cik": {
+            "type": "string",
+            "description": "REQUIRED (or one of its aliases `cik` / `ticker`). Ticker symbol (e.g., \"TSLA\") or CIK number (e.g., \"1318605\")"
+          },
+          "limit": {
+            "type": "number",
+            "description": "Max Form 4/3/5 filings to parse per page (1-25, default 10); use `from`/`to` and `cursor` to page beyond 25"
+          },
+          "include_derivatives": {
+            "type": "boolean",
+            "description": "Also include derivative (options/RSU) transactions. Default false (non-derivative common-stock only)."
+          },
+          "from": {
+            "type": "string",
+            "description": "Optional window start, YYYY-MM-DD, inclusive, applied to the FILING date. Reaches back past the newest filings into the older submissions history."
+          },
+          "to": {
+            "type": "string",
+            "description": "Optional window end, YYYY-MM-DD, inclusive, applied to the FILING date."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Paging cursor: pass the `next_cursor` of the previous response (same ticker_or_cik, from, to) to get the next page of filings, newest first. A null `next_cursor` means no more filings in the window."
+          },
+          "cik": {
+            "type": "string",
+            "description": "Alias for `ticker_or_cik`, the spelling edgar_company_concept and edgar_company_facts use for the same thing. Takes a ticker or a CIK."
+          },
+          "ticker": {
+            "type": "string",
+            "description": "Alias for `ticker_or_cik`, the spelling edgar_fund_holdings and edgar_ticker_to_cik use for the same thing. Takes a ticker or a CIK."
+          }
+        },
+        "required": []
+      },
+      "price": "$0.015",
+      "upstreamCostUsd": 0.005,
+      "examples": [
+        {
+          "ticker_or_cik": "TSLA",
+          "limit": 10
+        },
+        {
+          "ticker_or_cik": "AAPL",
+          "from": "2025-01-01",
+          "to": "2025-06-30",
+          "limit": 25
+        },
+        {
+          "ticker_or_cik": "1318605",
+          "include_derivatives": true
+        }
+      ],
+      "tags": [
+        "sec"
+      ],
+      "license": {
+        "redistribution": "public-domain",
+        "note": "US government data (SEC EDGAR); not subject to copyright."
+      }
+    },
+    {
+      "name": "edgar_institutional_holdings",
+      "upstreamTool": "edgar_institutional_holdings",
+      "title": "Institutional Holdings (13F)",
+      "summary": "What a large institutional investor holds, from its SEC Form 13F filing.",
+      "description": "AUTHORITATIVE stock portfolio of a large institutional investor (SEC Form 13F-HR), what a fund/manager owns, share counts, and position values. Pass the MANAGER's ticker or CIK (e.g. \"BRK-B\" or CIK \"1067983\" for Berkshire Hathaway; \"1350694\" for Bridgewater). Returns the latest quarterly 13F: top holdings aggregated by issuer with value (USD), shares, and % of portfolio, plus the report period. Use for \"what does Berkshire own\", \"Bridgewater's biggest positions\", \"which funds hold $TICKER\" (run per manager). Note: 13F covers US-listed long equity + options held by managers with >$100M AUM, filed ~45 days after quarter-end; it excludes shorts, cash, and non-US holdings. Values are whole USD for filings since 2023; older ones are in thousands. IMPORTANT: rows carry a `put_call` field and a plain-English `direction`. A `put` row is a BEARISH bet AGAINST that issuer, never report it as a holding the manager owns, and for option rows the value is the underlying's notional, not premium or capital at risk. Rank real holdings by `pct_of_long_equity`, and read `position_summary` + `interpretation_note` before summarising. A retired or reassigned ticker returns found:false with empty_reason ticker_not_current and the nearest company-name candidates, never a different company.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticker_or_cik": {
+            "type": "string",
+            "description": "REQUIRED (or one of its aliases `cik` / `ticker`). The institutional manager's ticker (e.g. \"BRK-B\") or CIK (e.g. \"1067983\"). NOT the held stock, the fund/manager doing the filing."
+          },
+          "limit": {
+            "type": "number",
+            "description": "Top N holdings by value to return (1-100, default 25)"
+          },
+          "cik": {
+            "type": "string",
+            "description": "Alias for `ticker_or_cik`, the spelling edgar_company_concept and edgar_company_facts use for the same thing. Takes a ticker or a CIK."
+          },
+          "ticker": {
+            "type": "string",
+            "description": "Alias for `ticker_or_cik`, the spelling edgar_fund_holdings and edgar_ticker_to_cik use for the same thing. Takes a ticker or a CIK."
+          }
+        },
+        "required": []
+      },
+      "price": "$0.015",
+      "upstreamCostUsd": 0.005,
+      "examples": [
+        {
+          "ticker_or_cik": "BRK-B",
+          "limit": 25
+        },
+        {
+          "ticker_or_cik": "1067983",
+          "limit": 50
+        }
+      ],
+      "tags": [
+        "sec"
+      ],
+      "license": {
+        "redistribution": "public-domain",
+        "note": "US government data (SEC EDGAR); not subject to copyright."
+      }
+    }
+  ]
+}

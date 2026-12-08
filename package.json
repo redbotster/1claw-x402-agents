@@ -1,0 +1,41 @@
+{
+  "name": "1claw-x402-agents",
+  "version": "1.0.0",
+  "description": "Paid x402 data agents for the 1Claw directory, serving mojibake.ai data over MCP, A2A and HTTP",
+  "main": "index.js",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/src/server.js",
+    "typecheck": "tsc --noEmit",
+    "new-agent": "tsx scripts/new-agent.ts",
+    "register": "tsx scripts/register.ts",
+    "wallets": "tsx scripts/wallets.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "vault": "tsx scripts/vault.ts",
+    "sweep": "tsx scripts/sweep.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@coinbase/x402": "^2.1.0",
+    "@hono/node-server": "^2.1.11",
+    "@x402/core": "^2.33.0",
+    "@x402/evm": "^2.33.0",
+    "hono": "^5.0.0",
+    "viem": "^2.58.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}
