@@ -124,9 +124,11 @@ npm run register -- edgar-ledger
 | Create the agent's wallet | `POST /v1/agents/{id}/signing-keys` with `{"chain":"ethereum"}` (the same key is used on Base) |
 | Try to set guardrails. 1Claw requires a human re-auth here, so the script prints the values to set in the dashboard. | `PATCH /v1/agents/{id}` |
 | Listing: public and discoverable, or hidden with `--private` | `PATCH /v1/agents/{id}/discovery` |
-| Runtime: Node template, clones this repo, `npm ci && npm run build && node dist/src/server.js`, `inbound_auth: "public"` (x402 is the auth) | `POST /v1/runtimes` |
+| Runtime: Node template, clones this repo, runs the committed bundle `node dist/server.mjs`, `inbound_auth: "public"` (x402 is the auth), then starts it | `POST /v1/runtimes` + `/start` |
 
 The runtime gets only non-secret settings in `env_public`: `AGENT`, `PAY_TO`, `ONECLAW_VAULT_ID`, `X402_NETWORK`, `PUBLIC_URL`. 1Claw injects `ONECLAW_AGENT_ID`, `ONECLAW_AGENT_TOKEN` and `PORT` itself. Secrets are read at boot from the vault, using that agent token.
+
+**Why a committed bundle.** A runtime must listen on port 8000 within 1Claw's startup timeout. Running `npm ci` and a TypeScript build at start takes too long, and the runtime fails with "container failed to start and listen on the port". So `npm run bundle` builds `dist/server.mjs`, a single file with every dependency inlined. It is committed, and the runtime just runs it. CI fails if the committed bundle is stale. **After changing code, run `npm run bundle` and commit `dist/server.mjs`.**
 
 `.1claw/state.json` and `.1claw/vault.json` hold ids and public addresses only. They are committed on purpose, because the wallet audit uses them.
 

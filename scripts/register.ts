@@ -166,8 +166,9 @@ const runtimeBody = {
         template: "node",
         source_repo: a["source-repo"],
         source_branch: a["source-branch"],
-        // Clone → install (incl. dev deps for tsc) → build → serve on $PORT (8000); 1Claw health-checks GET /health.
-        startup_command: "npm ci --include=dev && npm run build && node dist/src/server.js",
+        // Run the committed single-file bundle (npm run bundle): no install or build at start,
+        // so it listens on $PORT (8000) within seconds. Installing at start misses 1Claw's startup timeout.
+        startup_command: "node dist/server.mjs",
       }
     : {}),
 };
