@@ -212,6 +212,7 @@ test/agent.test.ts         offline tests, including the money paths
 ## Status and open items
 
 **Verified (December 2026)**
+- **Live on a 1Claw Cloud Runtime** at https://edgar-ledger.run.1claw.co (Base Sepolia). Every page, discovery doc, MCP, A2A and the HTTP 402 flow answer, and `npm run wallets` passes against the live agent.
 - 19 offline tests pass. They cover wallet mismatch refusal, payments to the wrong address, no charge on upstream failure, and the MCP and A2A payment flows.
 - The CDP facilitator initializes with real keys. Unpaid calls return correct Base Sepolia USDC terms.
 - A real upstream call works. An unknown ticker is not billed.
@@ -220,9 +221,10 @@ test/agent.test.ts         offline tests, including the money paths
 
 **Open items**
 - **Data resale rights.** The mojibake / Pipeworx terms ban reselling access without permission. Some sources are non-commercial only. Written permission is needed before mainnet.
-- **End-to-end testnet purchase.** No real payment has been settled yet. Next step: fund a throwaway buyer with Base Sepolia USDC and buy one call.
+- **End-to-end testnet purchase.** No real payment has been settled yet. Next step: fund a throwaway buyer with Base Sepolia USDC and buy one call against the live agent.
 - **Guardrails.** They must be set in the 1Claw dashboard. Still to confirm: whether `tx_to_allowlist` checks the recipient of an ERC-20 transfer or only the contract address, and whether `"base"` is accepted in `tx_allowed_chains`.
 - **Sweep.** `gasless: true` assumes 1Claw sponsors gas, because agent wallets hold no ETH. This has not been run yet.
+- **Runtime gotchas we hit (handled in code):** inside a runtime, `PORT` is the sidecar's port (8080) and the app must listen on 8000; installing at start exceeds the startup timeout (hence the committed bundle); the injected `ONECLAW_AGENT_TOKEN` is only accepted with an `X-1Claw-Runtime-Id` header.
 - **Directory card URLs.** Confirm that the card's `a2a_url` and `mcp_url` come from the runtime URL. The API has no setter for them.
 - **Scaling.** The A2A pending-payment store is in memory. Run one instance per agent, or move it to Redis.
 
