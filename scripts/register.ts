@@ -168,7 +168,10 @@ const runtimeBody = {
         source_branch: a["source-branch"],
         // Run the committed single-file bundle (npm run bundle): no install or build at start,
         // so it listens on $PORT (8000) within seconds. Installing at start misses 1Claw's startup timeout.
-        startup_command: "node dist/server.mjs",
+        // The clone location inside the container is not documented, so find the bundle first.
+        startup_command:
+          'D=$(find / -path "*/dist/server.mjs" -not -path "*/node_modules/*" -not -path "/proc/*" 2>/dev/null | head -n1); ' +
+          'cd "$(dirname "$D")/.." && exec node dist/server.mjs',
       }
     : {}),
 };

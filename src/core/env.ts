@@ -49,6 +49,7 @@ export type Env = z.infer<typeof Env>;
 
 /** Load ./.env into process.env if present (real env vars win). */
 export function loadDotEnv(file = ".env") {
+  if (typeof process.loadEnvFile !== "function") return; // Node < 20.12
   try {
     process.loadEnvFile(file);
   } catch (e) {

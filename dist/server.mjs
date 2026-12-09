@@ -2079,7 +2079,7 @@ var setupWebSocket = (options) => {
     }
     const reclaimWaiterOnClose = () => rejectWaiter(request);
     socket.once("close", reclaimWaiterOnClose);
-    const env2 = {
+    const env = {
       incoming: request,
       outgoing: void 0,
       wss,
@@ -2088,7 +2088,7 @@ var setupWebSocket = (options) => {
     let status = 400;
     let responseHeaders;
     try {
-      const response = await fetchCallback(createUpgradeRequest(request), env2);
+      const response = await fetchCallback(createUpgradeRequest(request), env);
       if (response instanceof Response) {
         status = response.status;
         responseHeaders = response.headers;
@@ -2102,7 +2102,7 @@ var setupWebSocket = (options) => {
       return;
     }
     const waiter = waiterMap.get(request);
-    if (!waiter || waiter.connectionSymbol !== env2[CONNECTION_SYMBOL_KEY]) {
+    if (!waiter || waiter.connectionSymbol !== env[CONNECTION_SYMBOL_KEY]) {
       rejectWaiter(request);
       if (server.listenerCount("upgrade") === 1) rejectUpgradeRequest(socket, status, responseHeaders);
       return;
@@ -2127,15 +2127,15 @@ var setupWebSocket = (options) => {
 };
 var upgradeWebSocket = defineWebSocketHelper(async (c, events, options) => {
   if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return;
-  const env2 = c.env;
-  const waitForWebSocket = env2[WAIT_FOR_WEBSOCKET_SYMBOL];
-  if (!waitForWebSocket || !env2.incoming) return new Response(null, { status: 500 });
+  const env = c.env;
+  const waitForWebSocket = env[WAIT_FOR_WEBSOCKET_SYMBOL];
+  if (!waitForWebSocket || !env.incoming) return new Response(null, { status: 500 });
   const connectionSymbol = generateConnectionSymbol();
-  env2[CONNECTION_SYMBOL_KEY] = connectionSymbol;
+  env[CONNECTION_SYMBOL_KEY] = connectionSymbol;
   (async () => {
     let ws;
     try {
-      ws = await waitForWebSocket(env2.incoming, connectionSymbol);
+      ws = await waitForWebSocket(env.incoming, connectionSymbol);
     } catch {
       return;
     }
@@ -25284,14 +25284,14 @@ var Hono = class Hono2 {
     c.error = error62;
     return this.errorHandler(error62, c);
   }
-  #dispatch(request, executionCtx, env2, method) {
-    if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request, executionCtx, env2, "GET")))();
-    const path = this.getPath(request, { env: env2 });
+  #dispatch(request, executionCtx, env, method) {
+    if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request, executionCtx, env, "GET")))();
+    const path = this.getPath(request, { env });
     const matchResult = this.router.match(method, path);
     const c = new Context(request, {
       path,
       matchResult,
-      env: env2,
+      env,
       executionCtx,
       notFoundHandler: this.#notFoundHandler,
       errorHandler: this.errorHandler
@@ -25893,18 +25893,18 @@ var UpstreamError = class extends Error {
   }
   status;
 };
-function pipeworx(env2, fetchImpl = fetch) {
+function pipeworx(env, fetchImpl = fetch) {
   return {
     async call(tool, args) {
-      const res = await fetchImpl(`${env2.PIPEWORX_BASE_URL}/v1/tools/${encodeURIComponent(tool)}`, {
+      const res = await fetchImpl(`${env.PIPEWORX_BASE_URL}/v1/tools/${encodeURIComponent(tool)}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
-          ...env2.PIPEWORX_API_KEY ? { "X-API-Key": env2.PIPEWORX_API_KEY } : {}
+          ...env.PIPEWORX_API_KEY ? { "X-API-Key": env.PIPEWORX_API_KEY } : {}
         },
         body: JSON.stringify(args),
-        signal: AbortSignal.timeout(env2.UPSTREAM_TIMEOUT_MS)
+        signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS)
       });
       const text = await res.text();
       if (!res.ok) throw new UpstreamError(`Upstream ${tool} failed: HTTP ${res.status} ${text.slice(0, 300)}`, res.status);
@@ -25921,10 +25921,10 @@ function pipeworx(env2, fetchImpl = fetch) {
 var ToolInputError = class extends Error {
 };
 var ToolRunner = class {
-  constructor(agent2, upstream) {
-    this.agent = agent2;
+  constructor(agent, upstream) {
+    this.agent = agent;
     this.upstream = upstream;
-    this.byName = new Map(agent2.tools.map((t) => [t.name, t]));
+    this.byName = new Map(agent.tools.map((t) => [t.name, t]));
   }
   agent;
   upstream;
@@ -25974,16 +25974,16 @@ var TaskStore = class {
     if (this.tasks.size > 1e4) this.tasks.delete(this.tasks.keys().next().value);
   }
 };
-function agentCard(agent2, baseUrl2, paywall2) {
+function agentCard(agent, baseUrl, paywall) {
   return {
     protocolVersion: "0.3.0",
-    name: agent2.name,
-    description: agent2.description,
-    url: `${baseUrl2}/a2a`,
+    name: agent.name,
+    description: agent.description,
+    url: `${baseUrl}/a2a`,
     preferredTransport: "JSONRPC",
-    version: agent2.version,
-    iconUrl: `${baseUrl2}/icon.svg`,
-    documentationUrl: `${baseUrl2}/`,
+    version: agent.version,
+    iconUrl: `${baseUrl}/icon.svg`,
+    documentationUrl: `${baseUrl}/`,
     provider: { organization: "1Claw Directory", url: "https://1claw.co/directory" },
     capabilities: {
       streaming: false,
@@ -25992,21 +25992,21 @@ function agentCard(agent2, baseUrl2, paywall2) {
       extensions: [
         {
           uri: X402_A2A_EXTENSION,
-          description: `Paid in USDC via x402 on ${paywall2.network}; revenue goes to this agent's wallet ${paywall2.payTo}`,
+          description: `Paid in USDC via x402 on ${paywall.network}; revenue goes to this agent's wallet ${paywall.payTo}`,
           required: true,
-          params: { network: paywall2.network, payTo: paywall2.payTo }
+          params: { network: paywall.network, payTo: paywall.payTo }
         }
       ]
     },
     defaultInputModes: ["application/json"],
     defaultOutputModes: ["application/json"],
-    skills: agent2.tools.map((t) => ({
+    skills: agent.tools.map((t) => ({
       id: t.name,
       name: t.title,
       description: `${t.description}
 
 Price: ${t.price} USDC per call. Send a data part {"skill":"${t.name}","input":{...}}.`,
-      tags: [...agent2.tags, ...t.tags],
+      tags: [...agent.tags, ...t.tags],
       examples: t.examples.map((e) => JSON.stringify({ skill: t.name, input: e })),
       inputModes: ["application/json"],
       outputModes: ["application/json"]
@@ -26115,15 +26115,15 @@ async function handleOne(msg, ctx) {
     return rpcError2(null, -32600, "Invalid Request");
   }
   const isNotification = req.id === void 0;
-  const { agent: agent2 } = ctx.runner;
+  const { agent } = ctx.runner;
   switch (req.method) {
     case "initialize": {
       const requested = req.params?.protocolVersion;
       return rpcResult2(req.id, {
         protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : SUPPORTED_PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: agent2.slug, title: agent2.name, version: agent2.version },
-        instructions: `${agent2.name}: ${agent2.description} Each tools/call costs the listed USDC price via x402 (network ${ctx.paywall.network}). Data source: ${agent2.upstream.attribution}`
+        serverInfo: { name: agent.slug, title: agent.name, version: agent.version },
+        instructions: `${agent.name}: ${agent.description} Each tools/call costs the listed USDC price via x402 (network ${ctx.paywall.network}). Data source: ${agent.upstream.attribution}`
       });
     }
     case "notifications/initialized":
@@ -26133,7 +26133,7 @@ async function handleOne(msg, ctx) {
       return rpcResult2(req.id, {});
     case "tools/list":
       return rpcResult2(req.id, {
-        tools: agent2.tools.map((t) => ({
+        tools: agent.tools.map((t) => ({
           name: t.name,
           title: t.title,
           description: `${t.description}
@@ -26222,6 +26222,7 @@ var Env = external_exports.object({
   UPSTREAM_TIMEOUT_MS: external_exports.coerce.number().default(3e4)
 });
 function loadDotEnv(file2 = ".env") {
+  if (typeof process.loadEnvFile !== "function") return;
   try {
     process.loadEnvFile(file2);
   } catch (e) {
@@ -26238,38 +26239,38 @@ function loadEnv(source = process.env) {
   else if (cleaned.ONECLAW_SIDECAR_ENABLED === "1") cleaned.PORT = cleaned.ONECLAW_HTTP_PORT ?? "8000";
   return Env.parse(cleaned);
 }
-function publicUrl(env2, slug) {
-  return (env2.PUBLIC_URL ?? `https://${slug}.run.1claw.co`).replace(/\/+$/, "");
+function publicUrl(env, slug) {
+  return (env.PUBLIC_URL ?? `https://${slug}.run.1claw.co`).replace(/\/+$/, "");
 }
 
 // src/core/seo.ts
 var DIRECTORY = "https://1claw.co/directory";
 var esc2 = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
-function defaultFaq(agent2, paywall2) {
-  const net = NETWORKS[paywall2.network].name;
-  const cheapest = agent2.tools.map((t) => t.price).sort((a, b) => parseFloat(a.slice(1)) - parseFloat(b.slice(1)))[0];
+function defaultFaq(agent, paywall) {
+  const net = NETWORKS[paywall.network].name;
+  const cheapest = agent.tools.map((t) => t.price).sort((a, b) => parseFloat(a.slice(1)) - parseFloat(b.slice(1)))[0];
   return [
-    ...agent2.faq,
+    ...agent.faq,
     {
-      q: `What is ${agent2.name}?`,
-      a: `${agent2.name} is an AI agent listed on the 1Claw directory. ${agent2.description}`
+      q: `What is ${agent.name}?`,
+      a: `${agent.name} is an AI agent listed on the 1Claw directory. ${agent.description}`
     },
     {
-      q: `How do I pay for ${agent2.name}?`,
+      q: `How do I pay for ${agent.name}?`,
       a: `Each call is paid in USDC on ${net} with the x402 protocol, from ${cheapest} per call. No account or API key is needed; an x402-capable client signs a payment when the server answers HTTP 402 or returns an x402 payment request.`
     },
     {
-      q: `How do I connect ${agent2.name} to Claude, ChatGPT or another agent?`,
+      q: `How do I connect ${agent.name} to Claude, ChatGPT or another agent?`,
       a: `Add the MCP server URL /mcp to any MCP client, call the A2A endpoint /a2a described in /.well-known/agent-card.json, or POST to /v1/tools/{tool} over plain HTTP.`
     },
     {
       q: `Where does the data come from?`,
-      a: `${agent2.upstream.attribution} Data is fetched live through the mojibake.ai data layer at the time of each call.`
+      a: `${agent.upstream.attribution} Data is fetched live through the mojibake.ai data layer at the time of each call.`
     }
   ];
 }
-function layout(agent2, opts) {
+function layout(agent, opts) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -26278,12 +26279,12 @@ function layout(agent2, opts) {
 <title>${esc2(opts.title)}</title>
 <meta name="description" content="${esc2(opts.description)}">
 <link rel="canonical" href="${esc2(opts.canonical)}">
-<meta name="keywords" content="${esc2(agent2.keywords.join(", "))}">
+<meta name="keywords" content="${esc2(agent.keywords.join(", "))}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${esc2(opts.title)}">
 <meta property="og:description" content="${esc2(opts.description)}">
 <meta property="og:url" content="${esc2(opts.canonical)}">
-<meta property="og:site_name" content="${esc2(agent2.name)}">
+<meta property="og:site_name" content="${esc2(agent.name)}">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt">
@@ -26308,71 +26309,71 @@ dt{font-weight:600;margin-top:1em}dd{margin:0;color:var(--muted)}
 <body><main>
 ${opts.body}
 <footer>
-${esc2(agent2.name)} is listed on the <a href="${DIRECTORY}">1Claw agent directory</a>. Data: ${esc2(agent2.upstream.attribution)}
+${esc2(agent.name)} is listed on the <a href="${DIRECTORY}">1Claw agent directory</a>. Data: ${esc2(agent.upstream.attribution)}
 via <a href="https://mojibake.ai/">mojibake.ai</a>. Machine-readable: <a href="/llms.txt">llms.txt</a> \xB7
 <a href="/.well-known/agent-card.json">A2A card</a> \xB7 <a href="/.well-known/mcp/server-card.json">MCP card</a> \xB7
 <a href="/openapi.json">OpenAPI</a> \xB7 <a href="/.well-known/x402">x402</a>
 </footer>
 </main></body></html>`;
 }
-function connectSnippets(agent2, baseUrl2, tool) {
+function connectSnippets(agent, baseUrl, tool) {
   const example = JSON.stringify(tool.examples[0] ?? {});
   return `<h3>MCP (Claude, Cursor, ChatGPT and other MCP clients)</h3>
-<pre><code>{ "mcpServers": { "${esc2(agent2.slug)}": { "type": "http", "url": "${esc2(baseUrl2)}/mcp" } } }</code></pre>
+<pre><code>{ "mcpServers": { "${esc2(agent.slug)}": { "type": "http", "url": "${esc2(baseUrl)}/mcp" } } }</code></pre>
 <h3>A2A</h3>
-<pre><code>Agent card: ${esc2(baseUrl2)}/.well-known/agent-card.json
-POST ${esc2(baseUrl2)}/a2a  message/send  data part: {"skill":"${esc2(tool.name)}","input":${esc2(example)}}</code></pre>
+<pre><code>Agent card: ${esc2(baseUrl)}/.well-known/agent-card.json
+POST ${esc2(baseUrl)}/a2a  message/send  data part: {"skill":"${esc2(tool.name)}","input":${esc2(example)}}</code></pre>
 <h3>HTTP + x402</h3>
-<pre><code>curl -X POST ${esc2(baseUrl2)}/v1/tools/${esc2(tool.name)} \\
+<pre><code>curl -X POST ${esc2(baseUrl)}/v1/tools/${esc2(tool.name)} \\
   -H 'Content-Type: application/json' -d '${esc2(example)}'
 # \u2192 402 with a PAYMENT-REQUIRED header; retry with a PAYMENT-SIGNATURE header
 #   (any x402 client, e.g. @x402/fetch, does this for you)</code></pre>`;
 }
-function landingPage(agent2, baseUrl2, paywall2) {
-  const net = NETWORKS[paywall2.network].name;
-  const faq = defaultFaq(agent2, paywall2);
-  const rows = agent2.tools.map(
+function landingPage(agent, baseUrl, paywall) {
+  const net = NETWORKS[paywall.network].name;
+  const faq = defaultFaq(agent, paywall);
+  const rows = agent.tools.map(
     (t) => `<tr><td><a href="/tools/${t.name}"><code>${esc2(t.name)}</code></a></td><td>${esc2(t.summary)}</td><td class="price">${esc2(t.price)} USDC</td></tr>`
   ).join("");
   const body = `
-<p class="eyebrow">AI agent \xB7 ${esc2(agent2.upstream.sourceName)} data \xB7 MCP \xB7 A2A \xB7 x402</p>
-<h1>${esc2(agent2.name)}</h1>
-<p class="lede">${esc2(agent2.tagline)}</p>
-<p>${esc2(agent2.about)}</p>
-<p class="pills">${agent2.tags.map((t) => `<span>${esc2(t)}</span>`).join("")}</p>
+<p class="eyebrow">AI agent \xB7 ${esc2(agent.upstream.sourceName)} data \xB7 MCP \xB7 A2A \xB7 x402</p>
+<h1>${esc2(agent.name)}</h1>
+<p class="lede">${esc2(agent.tagline)}</p>
+<p>${esc2(agent.about)}</p>
+<p class="pills">${agent.tags.map((t) => `<span>${esc2(t)}</span>`).join("")}</p>
 
-<h2>What ${esc2(agent2.name)} can do</h2>
+<h2>What ${esc2(agent.name)} can do</h2>
 <table><thead><tr><th>Tool</th><th>Returns</th><th>Price per call</th></tr></thead><tbody>${rows}</tbody></table>
 <p>Prices are paid in USDC on ${esc2(net)} with x402. No sign-up, no API key. You are charged only when data is returned.</p>
 
 <h2>Connect</h2>
-${connectSnippets(agent2, baseUrl2, agent2.tools[0])}
+${connectSnippets(agent, baseUrl, agent.tools[0])}
 
 <h2>Frequently asked questions</h2>
 <dl>${faq.map((f) => `<dt>${esc2(f.q)}</dt><dd>${esc2(f.a)}</dd>`).join("")}</dl>`;
-  return layout(agent2, {
-    title: `${agent2.name}: ${agent2.tagline}`,
-    description: agent2.description,
-    canonical: `${baseUrl2}/`,
+  return layout(agent, {
+    title: `${agent.name}: ${agent.tagline}`,
+    description: agent.description,
+    canonical: `${baseUrl}/`,
     body,
     ld: [
       {
         "@context": "https://schema.org",
         "@type": "WebAPI",
-        "@id": `${baseUrl2}/#api`,
-        name: agent2.name,
-        description: agent2.description,
-        url: `${baseUrl2}/`,
-        documentation: `${baseUrl2}/openapi.json`,
-        termsOfService: `${baseUrl2}/llms.txt`,
-        keywords: agent2.keywords.join(", "),
+        "@id": `${baseUrl}/#api`,
+        name: agent.name,
+        description: agent.description,
+        url: `${baseUrl}/`,
+        documentation: `${baseUrl}/openapi.json`,
+        termsOfService: `${baseUrl}/llms.txt`,
+        keywords: agent.keywords.join(", "),
         provider: { "@type": "Organization", name: "1Claw Directory", url: DIRECTORY },
-        isBasedOn: { "@type": "Dataset", name: agent2.upstream.sourceName, url: agent2.upstream.sourceUrl },
-        potentialAction: agent2.tools.map((t) => ({ "@type": "ConsumeAction", name: t.title, target: `${baseUrl2}/v1/tools/${t.name}` })),
-        offers: agent2.tools.map((t) => ({
+        isBasedOn: { "@type": "Dataset", name: agent.upstream.sourceName, url: agent.upstream.sourceUrl },
+        potentialAction: agent.tools.map((t) => ({ "@type": "ConsumeAction", name: t.title, target: `${baseUrl}/v1/tools/${t.name}` })),
+        offers: agent.tools.map((t) => ({
           "@type": "Offer",
           name: t.title,
-          url: `${baseUrl2}/tools/${t.name}`,
+          url: `${baseUrl}/tools/${t.name}`,
           price: t.price.slice(1),
           priceCurrency: "USD",
           description: `Per call, paid in USDC via x402 on ${net}`
@@ -26386,14 +26387,14 @@ ${connectSnippets(agent2, baseUrl2, agent2.tools[0])}
     ]
   });
 }
-function toolPage(agent2, tool, baseUrl2, paywall2) {
+function toolPage(agent, tool, baseUrl, paywall) {
   const props = Object.entries(tool.inputSchema.properties ?? {});
   const required2 = new Set(tool.inputSchema.required ?? []);
   const body = `
-<p class="eyebrow"><a href="/">${esc2(agent2.name)}</a> \u203A tools</p>
+<p class="eyebrow"><a href="/">${esc2(agent.name)}</a> \u203A tools</p>
 <h1>${esc2(tool.title)}</h1>
 <p class="lede">${esc2(tool.summary)}</p>
-<p><strong>${esc2(tool.price)} USDC per call</strong> via x402 on ${esc2(NETWORKS[paywall2.network].name)}. Tool name: <code>${esc2(tool.name)}</code>.</p>
+<p><strong>${esc2(tool.price)} USDC per call</strong> via x402 on ${esc2(NETWORKS[paywall.network].name)}. Tool name: <code>${esc2(tool.name)}</code>.</p>
 <h2>Description</h2>
 <p>${esc2(tool.description)}</p>
 <h2>Input</h2>
@@ -26402,88 +26403,88 @@ ${props.map(([k, v]) => `<tr><td><code>${esc2(k)}</code>${required2.has(k) ? " *
 </tbody></table>
 ${tool.examples.length ? `<h2>Examples</h2>${tool.examples.map((e) => `<pre><code>${esc2(JSON.stringify(e, null, 2))}</code></pre>`).join("")}` : ""}
 <h2>Call it</h2>
-${connectSnippets(agent2, baseUrl2, tool)}
+${connectSnippets(agent, baseUrl, tool)}
 <p>Data license: ${esc2(tool.license.note)}</p>`;
-  return layout(agent2, {
-    title: `${tool.title} | ${agent2.name}`,
+  return layout(agent, {
+    title: `${tool.title} | ${agent.name}`,
     description: `${tool.summary} ${tool.price} USDC per call via x402.`.slice(0, 300),
-    canonical: `${baseUrl2}/tools/${tool.name}`,
+    canonical: `${baseUrl}/tools/${tool.name}`,
     body,
     ld: [
       {
         "@context": "https://schema.org",
         "@type": "WebAPI",
-        name: `${agent2.name}: ${tool.title}`,
+        name: `${agent.name}: ${tool.title}`,
         description: tool.summary,
-        url: `${baseUrl2}/tools/${tool.name}`,
-        isPartOf: { "@id": `${baseUrl2}/#api` },
+        url: `${baseUrl}/tools/${tool.name}`,
+        isPartOf: { "@id": `${baseUrl}/#api` },
         offers: { "@type": "Offer", price: tool.price.slice(1), priceCurrency: "USD" }
       },
       {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: agent2.name, item: `${baseUrl2}/` },
-          { "@type": "ListItem", position: 2, name: tool.title, item: `${baseUrl2}/tools/${tool.name}` }
+          { "@type": "ListItem", position: 1, name: agent.name, item: `${baseUrl}/` },
+          { "@type": "ListItem", position: 2, name: tool.title, item: `${baseUrl}/tools/${tool.name}` }
         ]
       }
     ]
   });
 }
-function llmsTxt(agent2, baseUrl2, paywall2) {
-  return `# ${agent2.name}
+function llmsTxt(agent, baseUrl, paywall) {
+  return `# ${agent.name}
 
-> ${agent2.description}
+> ${agent.description}
 
-${agent2.about}
+${agent.about}
 
-Payment: every call costs the listed price in USDC on ${NETWORKS[paywall2.network].name} (${paywall2.network}) via x402. Payments go directly to this agent's wallet ${paywall2.payTo}. No API key or account.
-Data source: ${agent2.upstream.attribution}
+Payment: every call costs the listed price in USDC on ${NETWORKS[paywall.network].name} (${paywall.network}) via x402. Payments go directly to this agent's wallet ${paywall.payTo}. No API key or account.
+Data source: ${agent.upstream.attribution}
 
 ## Interfaces
-- [MCP server](${baseUrl2}/mcp): Streamable HTTP. tools/list is free; tools/call needs params._meta["x402/payment"].
-- [A2A agent card](${baseUrl2}/.well-known/agent-card.json): JSON-RPC at ${baseUrl2}/a2a with the a2a-x402 extension.
-- [REST + OpenAPI](${baseUrl2}/openapi.json): POST ${baseUrl2}/v1/tools/{tool}, HTTP 402 x402 flow.
-- [x402 discovery](${baseUrl2}/.well-known/x402)
+- [MCP server](${baseUrl}/mcp): Streamable HTTP. tools/list is free; tools/call needs params._meta["x402/payment"].
+- [A2A agent card](${baseUrl}/.well-known/agent-card.json): JSON-RPC at ${baseUrl}/a2a with the a2a-x402 extension.
+- [REST + OpenAPI](${baseUrl}/openapi.json): POST ${baseUrl}/v1/tools/{tool}, HTTP 402 x402 flow.
+- [x402 discovery](${baseUrl}/.well-known/x402)
 
 ## Tools
-${agent2.tools.map((t) => `- [${t.name}](${baseUrl2}/tools/${t.name}): ${t.summary} Price ${t.price}.`).join("\n")}
+${agent.tools.map((t) => `- [${t.name}](${baseUrl}/tools/${t.name}): ${t.summary} Price ${t.price}.`).join("\n")}
 
 ## Optional
 - [1Claw agent directory](${DIRECTORY})
 - [mojibake.ai](https://mojibake.ai/)
 `;
 }
-function robotsTxt(baseUrl2) {
+function robotsTxt(baseUrl) {
   return `User-agent: *
 Allow: /
 Disallow: /v1/
 Disallow: /mcp
 Disallow: /a2a
 
-Sitemap: ${baseUrl2}/sitemap.xml
+Sitemap: ${baseUrl}/sitemap.xml
 `;
 }
-function sitemapXml(agent2, baseUrl2) {
-  const urls = [`${baseUrl2}/`, ...agent2.tools.map((t) => `${baseUrl2}/tools/${t.name}`), `${baseUrl2}/llms.txt`];
+function sitemapXml(agent, baseUrl) {
+  const urls = [`${baseUrl}/`, ...agent.tools.map((t) => `${baseUrl}/tools/${t.name}`), `${baseUrl}/llms.txt`];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${esc2(u)}</loc></url>`).join("\n")}
 </urlset>`;
 }
-function iconSvg(agent2) {
-  const letter = esc2(agent2.name.trim()[0].toUpperCase());
+function iconSvg(agent) {
+  const letter = esc2(agent.name.trim()[0].toUpperCase());
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#3b5bdb"/><text x="32" y="43" font-family="system-ui,sans-serif" font-size="32" font-weight="700" text-anchor="middle" fill="#fff">${letter}</text></svg>`;
 }
-function openApi(agent2, baseUrl2, paywall2) {
+function openApi(agent, baseUrl, paywall) {
   return {
     openapi: "3.1.0",
-    info: { title: agent2.name, version: agent2.version, description: `${agent2.description}
+    info: { title: agent.name, version: agent.version, description: `${agent.description}
 
-Paid per call via x402 (USDC, ${paywall2.network}).` },
-    servers: [{ url: baseUrl2 }],
+Paid per call via x402 (USDC, ${paywall.network}).` },
+    servers: [{ url: baseUrl }],
     paths: Object.fromEntries(
-      agent2.tools.map((t) => [
+      agent.tools.map((t) => [
         `/v1/tools/${t.name}`,
         {
           post: {
@@ -26497,49 +26498,49 @@ Paid per call via x402 (USDC, ${paywall2.network}).` },
               "402": { description: "Payment required. See the PAYMENT-REQUIRED header (base64 JSON)." },
               "502": { description: "Upstream error (not charged)" }
             },
-            "x-payment-info": { protocol: "x402", scheme: "exact", network: paywall2.network, price: t.price, asset: "USDC", payTo: paywall2.payTo }
+            "x-payment-info": { protocol: "x402", scheme: "exact", network: paywall.network, price: t.price, asset: "USDC", payTo: paywall.payTo }
           }
         }
       ])
     )
   };
 }
-async function x402Discovery(agent2, paywall2) {
+async function x402Discovery(agent, paywall) {
   return {
     protocol: "x402",
     x402Version: 2,
-    agent: agent2.slug,
-    name: agent2.name,
-    payTo: paywall2.payTo,
-    network: paywall2.network,
+    agent: agent.slug,
+    name: agent.name,
+    payTo: paywall.payTo,
+    network: paywall.network,
     resources: await Promise.all(
-      agent2.tools.map(async (t) => ({
-        resource: paywall2.resourceUrl(t),
+      agent.tools.map(async (t) => ({
+        resource: paywall.resourceUrl(t),
         tool: t.name,
         price: t.price,
-        accepts: await paywall2.requirementsFor(t)
+        accepts: await paywall.requirementsFor(t)
       }))
     )
   };
 }
-function mcpServerCard(agent2, baseUrl2, paywall2) {
+function mcpServerCard(agent, baseUrl, paywall) {
   return {
-    name: agent2.slug,
-    title: agent2.name,
-    description: agent2.description,
-    version: agent2.version,
-    homepage: `${baseUrl2}/`,
-    transport: { type: "streamable-http", url: `${baseUrl2}/mcp` },
+    name: agent.slug,
+    title: agent.name,
+    description: agent.description,
+    version: agent.version,
+    homepage: `${baseUrl}/`,
+    transport: { type: "streamable-http", url: `${baseUrl}/mcp` },
     authentication: { type: "none" },
-    payment: { protocol: "x402", network: paywall2.network, asset: "USDC", payTo: paywall2.payTo },
-    tools: agent2.tools.map((t) => ({ name: t.name, title: t.title, description: t.summary, price: t.price }))
+    payment: { protocol: "x402", network: paywall.network, asset: "USDC", payTo: paywall.payTo },
+    tools: agent.tools.map((t) => ({ name: t.name, title: t.title, description: t.summary, price: t.price }))
   };
 }
 
 // src/core/app.ts
-function createAgentApp({ agent: agent2, baseUrl: baseUrl2, paywall: paywall2, upstream, wallet: wallet2 }) {
+function createAgentApp({ agent, baseUrl, paywall, upstream, wallet }) {
   const app2 = new Hono3();
-  const runner = new ToolRunner(agent2, upstream);
+  const runner = new ToolRunner(agent, upstream);
   const store = new TaskStore();
   app2.use(
     "*",
@@ -26550,25 +26551,25 @@ function createAgentApp({ agent: agent2, baseUrl: baseUrl2, paywall: paywall2, u
     })
   );
   const html = (c, body) => c.html(body, 200, { "Cache-Control": "public, max-age=300, s-maxage=3600" });
-  app2.get("/", (c) => html(c, landingPage(agent2, baseUrl2, paywall2)));
+  app2.get("/", (c) => html(c, landingPage(agent, baseUrl, paywall)));
   app2.get("/tools/:name", (c) => {
     const tool = runner.get(c.req.param("name"));
-    return tool ? html(c, toolPage(agent2, tool, baseUrl2, paywall2)) : c.notFound();
+    return tool ? html(c, toolPage(agent, tool, baseUrl, paywall)) : c.notFound();
   });
-  app2.get("/llms.txt", (c) => c.text(llmsTxt(agent2, baseUrl2, paywall2)));
-  app2.get("/robots.txt", (c) => c.text(robotsTxt(baseUrl2)));
-  app2.get("/sitemap.xml", (c) => c.body(sitemapXml(agent2, baseUrl2), 200, { "Content-Type": "application/xml" }));
-  app2.get("/icon.svg", (c) => c.body(iconSvg(agent2), 200, { "Content-Type": "image/svg+xml" }));
-  app2.get("/openapi.json", (c) => c.json(openApi(agent2, baseUrl2, paywall2)));
-  const card = () => agentCard(agent2, baseUrl2, paywall2);
+  app2.get("/llms.txt", (c) => c.text(llmsTxt(agent, baseUrl, paywall)));
+  app2.get("/robots.txt", (c) => c.text(robotsTxt(baseUrl)));
+  app2.get("/sitemap.xml", (c) => c.body(sitemapXml(agent, baseUrl), 200, { "Content-Type": "application/xml" }));
+  app2.get("/icon.svg", (c) => c.body(iconSvg(agent), 200, { "Content-Type": "image/svg+xml" }));
+  app2.get("/openapi.json", (c) => c.json(openApi(agent, baseUrl, paywall)));
+  const card = () => agentCard(agent, baseUrl, paywall);
   app2.get("/.well-known/agent-card.json", (c) => c.json(card()));
   app2.get("/.well-known/agent.json", (c) => c.json(card()));
-  app2.get("/.well-known/x402", async (c) => c.json(await x402Discovery(agent2, paywall2)));
-  app2.get("/.well-known/mcp/server-card.json", (c) => c.json(mcpServerCard(agent2, baseUrl2, paywall2)));
-  app2.get("/.well-known/mcp.json", (c) => c.json(mcpServerCard(agent2, baseUrl2, paywall2)));
+  app2.get("/.well-known/x402", async (c) => c.json(await x402Discovery(agent, paywall)));
+  app2.get("/.well-known/mcp/server-card.json", (c) => c.json(mcpServerCard(agent, baseUrl, paywall)));
+  app2.get("/.well-known/mcp.json", (c) => c.json(mcpServerCard(agent, baseUrl, paywall)));
   app2.get(
     "/health",
-    (c) => c.json({ ok: true, agent: agent2.slug, payTo: paywall2.payTo, payToSource: wallet2.source, network: paywall2.network })
+    (c) => c.json({ ok: true, agent: agent.slug, payTo: paywall.payTo, payToSource: wallet.source, network: paywall.network })
   );
   app2.post("/v1/tools/:name", async (c) => {
     const tool = runner.get(c.req.param("name"));
@@ -26580,7 +26581,7 @@ function createAgentApp({ agent: agent2, baseUrl: baseUrl2, paywall: paywall2, u
       if (e instanceof ToolInputError) return c.json({ error: e.message }, 400);
       throw e;
     }
-    const outcome = await paywall2.charge(tool, headerPayment(c), () => runner.run(tool, args));
+    const outcome = await paywall.charge(tool, headerPayment(c), () => runner.run(tool, args));
     switch (outcome.status) {
       case "payment_required":
         return c.json(outcome.paymentRequired, 402, {
@@ -26596,17 +26597,17 @@ function createAgentApp({ agent: agent2, baseUrl: baseUrl2, paywall: paywall2, u
   app2.post("/mcp", async (c) => {
     const body = await c.req.json().catch(() => null);
     if (body === null) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
-    const res = await handleMcp(body, { runner, paywall: paywall2, headerPayment: headerPayment(c) });
+    const res = await handleMcp(body, { runner, paywall, headerPayment: headerPayment(c) });
     return res.status === 202 ? c.body(null, 202) : c.json(res.body);
   });
   app2.get("/mcp", (c) => c.body(null, 405, { Allow: "POST" }));
   app2.delete("/mcp", (c) => c.body(null, 405, { Allow: "POST" }));
   app2.post("/a2a", async (c) => {
     const body = await c.req.json().catch(() => null);
-    return c.json(await handleA2a(body, { runner, paywall: paywall2, store }));
+    return c.json(await handleA2a(body, { runner, paywall, store }));
   });
   app2.onError((err, c) => {
-    console.error(JSON.stringify({ event: "error", agent: agent2.slug, path: c.req.path, error: String(err) }));
+    console.error(JSON.stringify({ event: "error", agent: agent.slug, path: c.req.path, error: String(err) }));
     return c.json({ error: "internal error" }, 500);
   });
   return app2;
@@ -26619,6 +26620,44 @@ function headerPayment(c) {
   } catch {
     return void 0;
   }
+}
+
+// src/core/oneclaw.ts
+var cached2;
+async function agentToken(env, fetchImpl = fetch) {
+  if (env.ONECLAW_AGENT_TOKEN) return env.ONECLAW_AGENT_TOKEN;
+  if (!env.ONECLAW_AGENT_ID || !env.ONECLAW_AGENT_API_KEY) return void 0;
+  if (cached2 && cached2.until > Date.now()) return cached2.token;
+  const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/auth/agent-token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agent_id: env.ONECLAW_AGENT_ID, api_key: env.ONECLAW_AGENT_API_KEY })
+  });
+  if (!res.ok) throw new Error(`1Claw agent-token exchange failed: HTTP ${res.status}`);
+  const { access_token, expires_in } = await res.json();
+  cached2 = { token: access_token, until: Date.now() + Math.max(60, (expires_in ?? 900) - 60) * 1e3 };
+  return access_token;
+}
+var VAULT_SECRETS = {
+  CDP_API_KEY_ID: "x402/cdp-api-key-id",
+  CDP_API_KEY_SECRET: "x402/cdp-api-key-secret",
+  PIPEWORX_API_KEY: "pipeworx/api-key"
+};
+async function withVaultSecrets(env, fetchImpl = fetch) {
+  if (!env.ONECLAW_VAULT_ID) return env;
+  const token = await agentToken(env, fetchImpl);
+  if (!token) return env;
+  const out = { ...env };
+  for (const [key, path] of Object.entries(VAULT_SECRETS)) {
+    if (out[key]) continue;
+    const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/vaults/${env.ONECLAW_VAULT_ID}/secrets/${path}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (res.status === 404) continue;
+    if (!res.ok) throw new Error(`1Claw vault read ${path} failed: HTTP ${res.status}`);
+    out[key] = (await res.json()).value;
+  }
+  return out;
 }
 
 // node_modules/jose/dist/webapi/lib/buffer_utils.js
@@ -28251,12 +28290,12 @@ var Paywall = class _Paywall {
   network;
   requirements = /* @__PURE__ */ new Map();
   log;
-  static async create(env2, agent2, wallet2, baseUrl2) {
-    const network = env2.X402_NETWORK;
-    const facilitator2 = new HTTPFacilitatorClient(facilitatorConfig(env2));
+  static async create(env, agent, wallet, baseUrl) {
+    const network = env.X402_NETWORK;
+    const facilitator2 = new HTTPFacilitatorClient(facilitatorConfig(env));
     const server = new x402ResourceServer(facilitator2).register(network, new ExactEvmScheme());
     await server.initialize();
-    return new _Paywall({ agent: agent2, wallet: wallet2, network, baseUrl: baseUrl2, server });
+    return new _Paywall({ agent, wallet, network, baseUrl, server });
   }
   resourceUrl(tool) {
     return `${this.opts.baseUrl}/v1/tools/${tool.name}`;
@@ -28276,13 +28315,13 @@ var Paywall = class _Paywall {
     return reqs;
   }
   async paymentRequired(tool, error62 = "Payment required") {
-    const { agent: agent2 } = this.opts;
+    const { agent } = this.opts;
     return this.opts.server.createPaymentRequiredResponse(await this.requirementsFor(tool), {
       url: this.resourceUrl(tool),
-      description: `${agent2.name}: ${tool.summary}`,
+      description: `${agent.name}: ${tool.summary}`,
       mimeType: "application/json",
-      serviceName: agent2.name,
-      tags: [...agent2.tags, ...tool.tags].slice(0, 10)
+      serviceName: agent.name,
+      tags: [...agent.tags, ...tool.tags].slice(0, 10)
     }, error62);
   }
   /** Verify → run → settle. `run` is only called after a valid payment is verified. */
@@ -28339,61 +28378,23 @@ function assertOurWallet(req, payTo) {
     throw new Error(`Refusing payment requirement with payTo ${req.payTo}; this agent is paid at ${payTo}`);
   }
 }
-function facilitatorConfig(env2) {
-  if (env2.CDP_API_KEY_ID && env2.CDP_API_KEY_SECRET) return createFacilitatorConfig(env2.CDP_API_KEY_ID, env2.CDP_API_KEY_SECRET);
-  if (!NETWORKS[env2.X402_NETWORK].testnet) {
+function facilitatorConfig(env) {
+  if (env.CDP_API_KEY_ID && env.CDP_API_KEY_SECRET) return createFacilitatorConfig(env.CDP_API_KEY_ID, env.CDP_API_KEY_SECRET);
+  if (!NETWORKS[env.X402_NETWORK].testnet) {
     throw new Error("X402_NETWORK=eip155:8453 (Base mainnet) needs CDP_API_KEY_ID and CDP_API_KEY_SECRET for the Coinbase CDP facilitator.");
   }
-  return { url: env2.X402_FACILITATOR_URL };
+  return { url: env.X402_FACILITATOR_URL };
 }
-function facilitatorName(env2) {
-  return env2.CDP_API_KEY_ID && env2.CDP_API_KEY_SECRET ? "coinbase-cdp" : env2.X402_FACILITATOR_URL;
-}
-
-// src/core/oneclaw.ts
-var cached2;
-async function agentToken(env2, fetchImpl = fetch) {
-  if (env2.ONECLAW_AGENT_TOKEN) return env2.ONECLAW_AGENT_TOKEN;
-  if (!env2.ONECLAW_AGENT_ID || !env2.ONECLAW_AGENT_API_KEY) return void 0;
-  if (cached2 && cached2.until > Date.now()) return cached2.token;
-  const res = await fetchImpl(`${env2.ONECLAW_API_URL}/v1/auth/agent-token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ agent_id: env2.ONECLAW_AGENT_ID, api_key: env2.ONECLAW_AGENT_API_KEY })
-  });
-  if (!res.ok) throw new Error(`1Claw agent-token exchange failed: HTTP ${res.status}`);
-  const { access_token, expires_in } = await res.json();
-  cached2 = { token: access_token, until: Date.now() + Math.max(60, (expires_in ?? 900) - 60) * 1e3 };
-  return access_token;
-}
-var VAULT_SECRETS = {
-  CDP_API_KEY_ID: "x402/cdp-api-key-id",
-  CDP_API_KEY_SECRET: "x402/cdp-api-key-secret",
-  PIPEWORX_API_KEY: "pipeworx/api-key"
-};
-async function withVaultSecrets(env2, fetchImpl = fetch) {
-  if (!env2.ONECLAW_VAULT_ID) return env2;
-  const token = await agentToken(env2, fetchImpl);
-  if (!token) return env2;
-  const out = { ...env2 };
-  for (const [key, path] of Object.entries(VAULT_SECRETS)) {
-    if (out[key]) continue;
-    const res = await fetchImpl(`${env2.ONECLAW_API_URL}/v1/vaults/${env2.ONECLAW_VAULT_ID}/secrets/${path}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    if (res.status === 404) continue;
-    if (!res.ok) throw new Error(`1Claw vault read ${path} failed: HTTP ${res.status}`);
-    out[key] = (await res.json()).value;
-  }
-  return out;
+function facilitatorName(env) {
+  return env.CDP_API_KEY_ID && env.CDP_API_KEY_SECRET ? "coinbase-cdp" : env.X402_FACILITATOR_URL;
 }
 
 // src/core/wallet.ts
 var WalletError = class extends Error {
 };
-async function resolvePayoutWallet(env2, fetchImpl = fetch) {
-  const fromEnv = env2.PAY_TO ? normalize(env2.PAY_TO, "PAY_TO") : void 0;
-  const from1Claw = await readOneClawWallet(env2, fetchImpl);
+async function resolvePayoutWallet(env, fetchImpl = fetch) {
+  const fromEnv = env.PAY_TO ? normalize(env.PAY_TO, "PAY_TO") : void 0;
+  const from1Claw = await readOneClawWallet(env, fetchImpl);
   if (from1Claw && fromEnv && from1Claw.address !== fromEnv) {
     throw new WalletError(
       `PAY_TO (${fromEnv}) does not match this agent's 1Claw wallet (${from1Claw.address}). Refusing to start so payments are not sent to the wrong wallet. Fix PAY_TO or re-run \`npm run register\`.`
@@ -28401,7 +28402,7 @@ async function resolvePayoutWallet(env2, fetchImpl = fetch) {
   }
   if (from1Claw) return from1Claw;
   if (fromEnv) {
-    if (!env2.ALLOW_UNVERIFIED_PAY_TO) {
+    if (!env.ALLOW_UNVERIFIED_PAY_TO) {
       throw new WalletError(
         `PAY_TO is set but cannot be checked against a 1Claw wallet (no ONECLAW_AGENT_ID plus ONECLAW_AGENT_TOKEN or ONECLAW_AGENT_API_KEY). Set those, or set ALLOW_UNVERIFIED_PAY_TO=true for local development only.`
       );
@@ -28412,12 +28413,12 @@ async function resolvePayoutWallet(env2, fetchImpl = fetch) {
     "No payout wallet. Run `npm run register -- <agent>` to give this agent a 1Claw wallet, or set PAY_TO with ALLOW_UNVERIFIED_PAY_TO=true for local development."
   );
 }
-async function readOneClawWallet(env2, fetchImpl) {
-  const agentId = env2.ONECLAW_AGENT_ID;
+async function readOneClawWallet(env, fetchImpl) {
+  const agentId = env.ONECLAW_AGENT_ID;
   if (!agentId) return void 0;
-  const token = await agentToken(env2, fetchImpl);
+  const token = await agentToken(env, fetchImpl);
   if (!token) return void 0;
-  const res = await fetchImpl(`${env2.ONECLAW_API_URL}/v1/agents/${agentId}/signing-keys`, {
+  const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/agents/${agentId}/signing-keys`, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
   });
   if (!res.ok) {
@@ -28447,13 +28448,33 @@ function normalize(value, label) {
 
 // src/server.ts
 loadDotEnv();
-var env = await withVaultSecrets(loadEnv());
-var agent = loadAgent(env.AGENT);
-var baseUrl = publicUrl(env, agent.slug);
-var wallet = await resolvePayoutWallet(env);
-var paywall = await Paywall.create(env, agent, wallet, baseUrl);
-var app = createAgentApp({ agent, baseUrl, paywall, upstream: pipeworx(env), wallet });
-serve({ fetch: app.fetch, port: env.PORT }, () => {
+var env0 = loadEnv();
+var startedAt = (/* @__PURE__ */ new Date()).toISOString();
+var app;
+var failure2;
+var boot = (status, body) => new Response(JSON.stringify({ agent: env0.AGENT, node: process.version, startedAt, ...body }), {
+  status,
+  headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
+});
+serve(
+  {
+    port: env0.PORT,
+    fetch: (req) => {
+      if (app) return app.fetch(req);
+      const health = new URL(req.url).pathname.replace(/\/+$/, "") in { "/health": 1, "/healthz": 1 };
+      if (failure2) return health ? boot(200, { ok: false, status: "failed", error: failure2 }) : boot(503, { error: "unavailable" });
+      return health ? boot(200, { ok: false, status: "starting" }) : boot(503, { error: "starting" });
+    }
+  },
+  () => console.log(JSON.stringify({ event: "listening", port: env0.PORT, node: process.version }))
+);
+try {
+  const env = await withVaultSecrets(env0);
+  const agent = loadAgent(env.AGENT);
+  const baseUrl = publicUrl(env, agent.slug);
+  const wallet = await resolvePayoutWallet(env);
+  const paywall = await Paywall.create(env, agent, wallet, baseUrl);
+  app = createAgentApp({ agent, baseUrl, paywall, upstream: pipeworx(env), wallet });
   console.log(
     JSON.stringify({
       event: "started",
@@ -28466,4 +28487,7 @@ serve({ fetch: app.fetch, port: env.PORT }, () => {
       payToSource: wallet.source
     })
   );
-});
+} catch (e) {
+  failure2 = e instanceof Error ? e.message : String(e);
+  console.error(JSON.stringify({ event: "start_failed", error: failure2 }));
+}
