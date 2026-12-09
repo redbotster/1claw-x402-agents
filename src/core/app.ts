@@ -8,6 +8,7 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { agentCard, handleA2a, TaskStore } from "./a2a.js";
 import { handleMcp } from "./mcp.js";
+import { authInUse } from "./oneclaw.js";
 import type { Paywall } from "./payments.js";
 import * as seo from "./seo.js";
 import { ToolInputError, ToolRunner } from "./tools.js";
@@ -59,7 +60,7 @@ export function createAgentApp({ agent, baseUrl, paywall, upstream, wallet }: Ag
   app.get("/.well-known/mcp/server-card.json", (c) => c.json(seo.mcpServerCard(agent, baseUrl, paywall)));
   app.get("/.well-known/mcp.json", (c) => c.json(seo.mcpServerCard(agent, baseUrl, paywall)));
   app.get("/health", (c) =>
-    c.json({ ok: true, agent: agent.slug, payTo: paywall.payTo, payToSource: wallet.source, network: paywall.network }),
+    c.json({ ok: true, agent: agent.slug, payTo: paywall.payTo, payToSource: wallet.source, network: paywall.network, oneclawAuth: authInUse() }),
   );
 
   // ── Paid surfaces ───────────────────────────────────────────────────────

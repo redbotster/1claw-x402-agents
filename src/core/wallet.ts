@@ -14,7 +14,7 @@
  */
 import { getAddress, isAddress, zeroAddress } from "viem";
 import type { Env } from "./env.js";
-import { agentToken } from "./oneclaw.js";
+import { agentGet, hasAgentIdentity } from "./oneclaw.js";
 
 export interface PayoutWallet {
   address: `0x${string}`;
@@ -69,12 +69,8 @@ export async function resolvePayoutWallet(
 async function readOneClawWallet(env: Env, fetchImpl: typeof fetch): Promise<PayoutWallet | undefined> {
   const agentId = env.ONECLAW_AGENT_ID;
   if (!agentId) return undefined;
-  const token = await agentToken(env, fetchImpl);
-  if (!token) return undefined;
-
-  const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/agents/${agentId}/signing-keys`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-  });
+  if (!hasAgentIdentity(env)) return undefined;
+  const res = await agentGet(env, `/v1/agents/${agentId}/signing-keys`, fetchImpl);
   if (!res.ok) {
     throw new WalletError(`1Claw signing-keys lookup failed: HTTP ${res.status} ${await res.text()}`);
   }

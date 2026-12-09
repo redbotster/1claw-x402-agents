@@ -1,11 +1,12 @@
 /** Minimal 1Claw API helpers used at runtime (agent identity). */
 import type { Env } from "./env.js";
 
+const PUBLIC_API = "https://api.1claw.co";
 let cached: { token: string; until: number } | undefined;
+/** The base + token pair that last worked, so later calls skip the search. */
+let winner: { base: string; token: string; label: string } | undefined;
 
-/** Agent JWT: injected by Cloud Runtimes, or exchanged from the agent API key. */
-export async function agentToken(env: Env, fetchImpl: typeof fetch = fetch): Promise<string | undefined> {
-  if (env.ONECLAW_AGENT_TOKEN) return env.ONECLAW_AGENT_TOKEN;
+async function exchangedToken(env: Env, fetchImpl: typeof fetch): Promise<string | undefined> {
   if (!env.ONECLAW_AGENT_ID || !env.ONECLAW_AGENT_API_KEY) return undefined;
   if (cached && cached.until > Date.now()) return cached.token;
   const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/auth/agent-token`, {
@@ -19,6 +20,51 @@ export async function agentToken(env: Env, fetchImpl: typeof fetch = fetch): Pro
   return access_token;
 }
 
+/** True when this process has some way to authenticate as its 1Claw agent. */
+export function hasAgentIdentity(env: Env): boolean {
+  return Boolean(env.ONECLAW_AGENT_ID && (env.ONECLAW_AGENT_TOKEN || env.ONECLAW_TOKEN || env.ONECLAW_AGENT_API_KEY));
+}
+
+/** Which credential pair is in use, for /health. Never the token itself. */
+export function authInUse(): string | undefined {
+  return winner?.label;
+}
+
+/**
+ * GET a 1Claw API path as this agent. Inside a Cloud Runtime there are two injected tokens and an
+ * internal API base; which pair the API accepts is not documented, so try each until one is not
+ * rejected (401/403) and remember it.
+ */
+export async function agentGet(env: Env, path: string, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  const call = (base: string, token: string) =>
+    fetchImpl(`${base}${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+  if (winner) return call(winner.base, winner.token);
+
+  const tokens: Array<[string, string | undefined]> = [
+    ["ONECLAW_AGENT_TOKEN", env.ONECLAW_AGENT_TOKEN],
+    ["ONECLAW_TOKEN", env.ONECLAW_TOKEN],
+    ["agent API key", await exchangedToken(env, fetchImpl).catch(() => undefined)],
+  ];
+  const bases = [...new Set([env.ONECLAW_API_URL.replace(/\/+$/, ""), PUBLIC_API])];
+  const tried: string[] = [];
+  let last: Response | undefined;
+  for (const [name, token] of tokens) {
+    if (!token) continue;
+    for (const base of bases) {
+      const res = await call(base, token);
+      const label = `${name} @ ${base === PUBLIC_API ? "public API" : "ONECLAW_API_URL"}`;
+      if (res.status !== 401 && res.status !== 403) {
+        winner = { base, token, label };
+        return res;
+      }
+      tried.push(`${label}: ${res.status}`);
+      last = res;
+    }
+  }
+  if (!last) throw new Error("No 1Claw agent credentials (ONECLAW_AGENT_TOKEN, ONECLAW_TOKEN or ONECLAW_AGENT_API_KEY)");
+  throw new Error(`1Claw rejected every agent credential for ${path.split("?")[0]}: ${tried.join("; ")}`);
+}
+
 /** Vault paths for the secrets this service needs. Missing secrets are skipped. */
 export const VAULT_SECRETS = {
   CDP_API_KEY_ID: "x402/cdp-api-key-id",
@@ -28,15 +74,11 @@ export const VAULT_SECRETS = {
 
 /** Fill unset secret env vars from the agent's 1Claw vault (ONECLAW_VAULT_ID). */
 export async function withVaultSecrets(env: Env, fetchImpl: typeof fetch = fetch): Promise<Env> {
-  if (!env.ONECLAW_VAULT_ID) return env;
-  const token = await agentToken(env, fetchImpl);
-  if (!token) return env;
+  if (!env.ONECLAW_VAULT_ID || !hasAgentIdentity(env)) return env;
   const out = { ...env };
   for (const [key, path] of Object.entries(VAULT_SECRETS) as Array<[keyof typeof VAULT_SECRETS, string]>) {
     if (out[key]) continue;
-    const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/vaults/${env.ONECLAW_VAULT_ID}/secrets/${path}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await agentGet(env, `/v1/vaults/${env.ONECLAW_VAULT_ID}/secrets/${path}`, fetchImpl);
     if (res.status === 404) continue;
     if (!res.ok) throw new Error(`1Claw vault read ${path} failed: HTTP ${res.status}`);
     out[key] = ((await res.json()) as { value: string }).value;

@@ -26184,6 +26184,74 @@ var toolError = (text) => ({ isError: true, content: [{ type: "text", text }] })
 var rpcResult2 = (id, result) => ({ jsonrpc: "2.0", id, result });
 var rpcError2 = (id, code, message2) => ({ jsonrpc: "2.0", id, error: { code, message: message2 } });
 
+// src/core/oneclaw.ts
+var PUBLIC_API = "https://api.1claw.co";
+var cached2;
+var winner;
+async function exchangedToken(env, fetchImpl) {
+  if (!env.ONECLAW_AGENT_ID || !env.ONECLAW_AGENT_API_KEY) return void 0;
+  if (cached2 && cached2.until > Date.now()) return cached2.token;
+  const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/auth/agent-token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agent_id: env.ONECLAW_AGENT_ID, api_key: env.ONECLAW_AGENT_API_KEY })
+  });
+  if (!res.ok) throw new Error(`1Claw agent-token exchange failed: HTTP ${res.status}`);
+  const { access_token, expires_in } = await res.json();
+  cached2 = { token: access_token, until: Date.now() + Math.max(60, (expires_in ?? 900) - 60) * 1e3 };
+  return access_token;
+}
+function hasAgentIdentity(env) {
+  return Boolean(env.ONECLAW_AGENT_ID && (env.ONECLAW_AGENT_TOKEN || env.ONECLAW_TOKEN || env.ONECLAW_AGENT_API_KEY));
+}
+function authInUse() {
+  return winner?.label;
+}
+async function agentGet(env, path, fetchImpl = fetch) {
+  const call = (base, token) => fetchImpl(`${base}${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+  if (winner) return call(winner.base, winner.token);
+  const tokens = [
+    ["ONECLAW_AGENT_TOKEN", env.ONECLAW_AGENT_TOKEN],
+    ["ONECLAW_TOKEN", env.ONECLAW_TOKEN],
+    ["agent API key", await exchangedToken(env, fetchImpl).catch(() => void 0)]
+  ];
+  const bases = [.../* @__PURE__ */ new Set([env.ONECLAW_API_URL.replace(/\/+$/, ""), PUBLIC_API])];
+  const tried = [];
+  let last;
+  for (const [name, token] of tokens) {
+    if (!token) continue;
+    for (const base of bases) {
+      const res = await call(base, token);
+      const label = `${name} @ ${base === PUBLIC_API ? "public API" : "ONECLAW_API_URL"}`;
+      if (res.status !== 401 && res.status !== 403) {
+        winner = { base, token, label };
+        return res;
+      }
+      tried.push(`${label}: ${res.status}`);
+      last = res;
+    }
+  }
+  if (!last) throw new Error("No 1Claw agent credentials (ONECLAW_AGENT_TOKEN, ONECLAW_TOKEN or ONECLAW_AGENT_API_KEY)");
+  throw new Error(`1Claw rejected every agent credential for ${path.split("?")[0]}: ${tried.join("; ")}`);
+}
+var VAULT_SECRETS = {
+  CDP_API_KEY_ID: "x402/cdp-api-key-id",
+  CDP_API_KEY_SECRET: "x402/cdp-api-key-secret",
+  PIPEWORX_API_KEY: "pipeworx/api-key"
+};
+async function withVaultSecrets(env, fetchImpl = fetch) {
+  if (!env.ONECLAW_VAULT_ID || !hasAgentIdentity(env)) return env;
+  const out = { ...env };
+  for (const [key, path] of Object.entries(VAULT_SECRETS)) {
+    if (out[key]) continue;
+    const res = await agentGet(env, `/v1/vaults/${env.ONECLAW_VAULT_ID}/secrets/${path}`, fetchImpl);
+    if (res.status === 404) continue;
+    if (!res.ok) throw new Error(`1Claw vault read ${path} failed: HTTP ${res.status}`);
+    out[key] = (await res.json()).value;
+  }
+  return out;
+}
+
 // src/core/env.ts
 var NETWORKS = {
   "eip155:8453": { name: "Base", testnet: false },
@@ -26212,6 +26280,8 @@ var Env = external_exports.object({
   ONECLAW_AGENT_ID: external_exports.string().optional(),
   /** Injected by 1Claw Cloud Runtimes. */
   ONECLAW_AGENT_TOKEN: external_exports.string().optional(),
+  /** Also injected by Cloud Runtimes; tried when ONECLAW_AGENT_TOKEN is rejected. */
+  ONECLAW_TOKEN: external_exports.string().optional(),
   /** For running outside a 1Claw runtime: exchanged for a token at boot. */
   ONECLAW_AGENT_API_KEY: external_exports.string().optional(),
   /** Vault holding CDP / Pipeworx keys (see VAULT_SECRETS in oneclaw.ts). */
@@ -26569,7 +26639,7 @@ function createAgentApp({ agent, baseUrl, paywall, upstream, wallet }) {
   app2.get("/.well-known/mcp.json", (c) => c.json(mcpServerCard(agent, baseUrl, paywall)));
   app2.get(
     "/health",
-    (c) => c.json({ ok: true, agent: agent.slug, payTo: paywall.payTo, payToSource: wallet.source, network: paywall.network })
+    (c) => c.json({ ok: true, agent: agent.slug, payTo: paywall.payTo, payToSource: wallet.source, network: paywall.network, oneclawAuth: authInUse() })
   );
   app2.post("/v1/tools/:name", async (c) => {
     const tool = runner.get(c.req.param("name"));
@@ -26620,44 +26690,6 @@ function headerPayment(c) {
   } catch {
     return void 0;
   }
-}
-
-// src/core/oneclaw.ts
-var cached2;
-async function agentToken(env, fetchImpl = fetch) {
-  if (env.ONECLAW_AGENT_TOKEN) return env.ONECLAW_AGENT_TOKEN;
-  if (!env.ONECLAW_AGENT_ID || !env.ONECLAW_AGENT_API_KEY) return void 0;
-  if (cached2 && cached2.until > Date.now()) return cached2.token;
-  const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/auth/agent-token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ agent_id: env.ONECLAW_AGENT_ID, api_key: env.ONECLAW_AGENT_API_KEY })
-  });
-  if (!res.ok) throw new Error(`1Claw agent-token exchange failed: HTTP ${res.status}`);
-  const { access_token, expires_in } = await res.json();
-  cached2 = { token: access_token, until: Date.now() + Math.max(60, (expires_in ?? 900) - 60) * 1e3 };
-  return access_token;
-}
-var VAULT_SECRETS = {
-  CDP_API_KEY_ID: "x402/cdp-api-key-id",
-  CDP_API_KEY_SECRET: "x402/cdp-api-key-secret",
-  PIPEWORX_API_KEY: "pipeworx/api-key"
-};
-async function withVaultSecrets(env, fetchImpl = fetch) {
-  if (!env.ONECLAW_VAULT_ID) return env;
-  const token = await agentToken(env, fetchImpl);
-  if (!token) return env;
-  const out = { ...env };
-  for (const [key, path] of Object.entries(VAULT_SECRETS)) {
-    if (out[key]) continue;
-    const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/vaults/${env.ONECLAW_VAULT_ID}/secrets/${path}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    if (res.status === 404) continue;
-    if (!res.ok) throw new Error(`1Claw vault read ${path} failed: HTTP ${res.status}`);
-    out[key] = (await res.json()).value;
-  }
-  return out;
 }
 
 // node_modules/jose/dist/webapi/lib/buffer_utils.js
@@ -28416,11 +28448,8 @@ async function resolvePayoutWallet(env, fetchImpl = fetch) {
 async function readOneClawWallet(env, fetchImpl) {
   const agentId = env.ONECLAW_AGENT_ID;
   if (!agentId) return void 0;
-  const token = await agentToken(env, fetchImpl);
-  if (!token) return void 0;
-  const res = await fetchImpl(`${env.ONECLAW_API_URL}/v1/agents/${agentId}/signing-keys`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
-  });
+  if (!hasAgentIdentity(env)) return void 0;
+  const res = await agentGet(env, `/v1/agents/${agentId}/signing-keys`, fetchImpl);
   if (!res.ok) {
     throw new WalletError(`1Claw signing-keys lookup failed: HTTP ${res.status} ${await res.text()}`);
   }
