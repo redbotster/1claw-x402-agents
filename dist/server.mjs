@@ -26232,8 +26232,10 @@ function loadEnv(source = process.env) {
   const cleaned = Object.fromEntries(
     Object.entries(source).filter((e) => e[1] !== void 0 && e[1] !== "")
   );
-  cleaned.CDP_API_KEY_ID ??= cleaned.COINBASE_API_KEY_ID;
-  cleaned.CDP_API_KEY_SECRET ??= cleaned.COINBASE_API_KEY_SECRET;
+  if (cleaned.COINBASE_API_KEY_ID) cleaned.CDP_API_KEY_ID ??= cleaned.COINBASE_API_KEY_ID;
+  if (cleaned.COINBASE_API_KEY_SECRET) cleaned.CDP_API_KEY_SECRET ??= cleaned.COINBASE_API_KEY_SECRET;
+  if (cleaned.USER_PORT) cleaned.PORT = cleaned.USER_PORT;
+  else if (cleaned.ONECLAW_SIDECAR_ENABLED === "1") cleaned.PORT = cleaned.ONECLAW_HTTP_PORT ?? "8000";
   return Env.parse(cleaned);
 }
 function publicUrl(env2, slug) {

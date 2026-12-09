@@ -62,8 +62,12 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     Object.entries(source).filter((e): e is [string, string] => e[1] !== undefined && e[1] !== ""),
   );
   // Accept Coinbase's alternate names for the CDP key pair.
-  cleaned.CDP_API_KEY_ID ??= cleaned.COINBASE_API_KEY_ID!;
-  cleaned.CDP_API_KEY_SECRET ??= cleaned.COINBASE_API_KEY_SECRET!;
+  if (cleaned.COINBASE_API_KEY_ID) cleaned.CDP_API_KEY_ID ??= cleaned.COINBASE_API_KEY_ID;
+  if (cleaned.COINBASE_API_KEY_SECRET) cleaned.CDP_API_KEY_SECRET ??= cleaned.COINBASE_API_KEY_SECRET;
+  // 1Claw runtimes: PORT is the sidecar's own port (8080); the sidecar forwards to the app on
+  // USER_PORT, i.e. the runtime's http_port (8000). Listening on PORT there means no traffic.
+  if (cleaned.USER_PORT) cleaned.PORT = cleaned.USER_PORT;
+  else if (cleaned.ONECLAW_SIDECAR_ENABLED === "1") cleaned.PORT = cleaned.ONECLAW_HTTP_PORT ?? "8000";
   return Env.parse(cleaned);
 }
 

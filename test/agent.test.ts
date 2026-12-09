@@ -58,6 +58,14 @@ describe("agent configs", () => {
   });
 });
 
+describe("port", () => {
+  it("listens on the sidecar's target port inside a 1Claw runtime, not PORT", () => {
+    expect(loadEnv({ PORT: "8080", ONECLAW_SIDECAR_ENABLED: "1" }).PORT).toBe(8000);
+    expect(loadEnv({ PORT: "8080", USER_PORT: "8001" }).PORT).toBe(8001);
+    expect(loadEnv({ PORT: "3000" }).PORT).toBe(3000);
+  });
+});
+
 describe("payout wallet", () => {
   const env = (o: Record<string, string>) => loadEnv({ ...o });
   const keys = (list: object[]) =>
