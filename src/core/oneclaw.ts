@@ -36,8 +36,10 @@ export function authInUse(): string | undefined {
  * rejected (401/403) and remember it.
  */
 export async function agentGet(env: Env, path: string, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  // A runtime-bound agent JWT is only accepted together with its runtime id.
+  const runtimeHeader: Record<string, string> = env.ONECLAW_RUNTIME_ID ? { "X-1Claw-Runtime-Id": env.ONECLAW_RUNTIME_ID } : {};
   const call = (base: string, token: string) =>
-    fetchImpl(`${base}${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+    fetchImpl(`${base}${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...runtimeHeader } });
   if (winner) return call(winner.base, winner.token);
 
   const tokens: Array<[string, string | undefined]> = [
@@ -59,6 +61,24 @@ export async function agentGet(env: Env, path: string, fetchImpl: typeof fetch =
       }
       tried.push(`${label}: ${res.status}`);
       last = res;
+    }
+  }
+  // Last resort: the injected token may have outlived its TTL; renew it in place and retry once.
+  if (env.ONECLAW_RUNTIME_ID && env.ONECLAW_AGENT_TOKEN) {
+    for (const base of bases) {
+      const r = await fetchImpl(`${base}/v1/runtimes/${env.ONECLAW_RUNTIME_ID}/agent-token/renew`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.ONECLAW_AGENT_TOKEN}`, ...runtimeHeader },
+      });
+      tried.push(`renew @ ${base === PUBLIC_API ? "public API" : "ONECLAW_API_URL"}: ${r.status}`);
+      if (!r.ok) continue;
+      const { access_token } = (await r.json()) as { access_token: string };
+      const res = await call(base, access_token);
+      if (res.status !== 401 && res.status !== 403) {
+        winner = { base, token: access_token, label: "renewed ONECLAW_AGENT_TOKEN" };
+        return res;
+      }
+      tried.push(`renewed token: ${res.status}`);
     }
   }
   if (!last) throw new Error("No 1Claw agent credentials (ONECLAW_AGENT_TOKEN, ONECLAW_TOKEN or ONECLAW_AGENT_API_KEY)");

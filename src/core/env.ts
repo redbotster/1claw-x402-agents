@@ -37,6 +37,8 @@ const Env = z.object({
   ONECLAW_AGENT_TOKEN: z.string().optional(),
   /** Also injected by Cloud Runtimes; tried when ONECLAW_AGENT_TOKEN is rejected. */
   ONECLAW_TOKEN: z.string().optional(),
+  /** Injected by Cloud Runtimes; runtime-bound tokens must be sent with X-1Claw-Runtime-Id. */
+  ONECLAW_RUNTIME_ID: z.string().optional(),
   /** For running outside a 1Claw runtime: exchanged for a token at boot. */
   ONECLAW_AGENT_API_KEY: z.string().optional(),
   /** Vault holding CDP / Pipeworx keys (see VAULT_SECRETS in oneclaw.ts). */
