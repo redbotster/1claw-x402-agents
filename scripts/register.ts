@@ -183,6 +183,8 @@ if (!a.image && !a["source-repo"] && !runtimeId) {
   console.log(`  would ${runtimeId ? "PATCH" : "POST"} runtime: ${JSON.stringify(runtimeBody)}`);
 } else if (runtimeId) {
   const { agent_id: _ignored, ...update } = runtimeBody;
+  // 1Claw checks keep_warm against the runtime's current preset, so resize first.
+  if (update.keep_warm) await api("PATCH", `/v1/runtimes/${runtimeId}`, { preset: update.preset });
   await api("PATCH", `/v1/runtimes/${runtimeId}`, update);
   await api("POST", `/v1/runtimes/${runtimeId}/restart`);
   console.log(`  updated + restarted ${runtimeId}`);
