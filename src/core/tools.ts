@@ -1,4 +1,4 @@
-import type { AgentConfig, ToolSpec } from "./types.js";
+import { DATA_PROVIDER, type AgentConfig, type ToolSpec } from "./types.js";
 import { UpstreamError, type Upstream } from "./upstream.js";
 
 export class ToolInputError extends Error {}
@@ -36,6 +36,7 @@ export class ToolRunner {
         agent: this.agent.name,
         upstream: this.agent.upstream.sourceName,
         attribution: this.agent.upstream.attribution,
+        via: `${DATA_PROVIDER.name} (${DATA_PROVIDER.url})`,
         tool: tool.name,
         retrieved_at: new Date().toISOString(),
       },

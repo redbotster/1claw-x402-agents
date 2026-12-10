@@ -1,11 +1,11 @@
 # 1Claw x402 Data Agents
 
-Paid data agents for the [1Claw agent directory](https://1claw.co/directory). Each agent sells live data from one upstream source in the [mojibake.ai](https://mojibake.ai/) data layer, one call at a time, paid in USDC with [x402](https://x402.org). No accounts, API keys or subscriptions for the buyer.
+Paid data agents for the [1Claw agent directory](https://1claw.co/directory). Each agent sells live data from one upstream source, delivered via [Pipeworx Data](https://pipeworx.io), one call at a time, paid in USDC with [x402](https://x402.org). No accounts, API keys or subscriptions for the buyer.
 
 This repo is the template plus the first agent, **Edgar Ledger** (SEC EDGAR filings, financials, insider trades and 13F holdings). New agents are added as a single JSON file.
 
 ```
-buyer agent ──MCP / A2A / HTTP──▶  Edgar Ledger  ──▶  mojibake data layer  ──▶  SEC EDGAR
+buyer agent ──MCP / A2A / HTTP──▶  Edgar Ledger  ──▶  Pipeworx Data  ──▶  SEC EDGAR
      │                                 │
      └── signs a USDC payment ─────────┴──▶ Coinbase CDP facilitator ──▶ agent's own wallet ──sweep──▶ 1claw.eth
 ```
@@ -140,7 +140,7 @@ npm run new-agent -- --slug court-sentinel --name "Court Sentinel" --pack court-
   --source-name "CourtListener" --source-url https://www.courtlistener.com
 ```
 
-The scaffolder reads each tool's live schema, description and upstream cost from the mojibake gateway and writes `agents/<slug>/agent.json`. It prices each tool at `max($0.01, upstream cost × 3)`; change this with `--markup` and `--min-price`. It **skips any tool whose licence forbids resale**. FRED, for example, is marked non-commercial.
+The scaffolder reads each tool's live schema, description and upstream cost from the Pipeworx gateway and writes `agents/<slug>/agent.json`. It prices each tool at `max($0.01, upstream cost × 3)`; change this with `--markup` and `--min-price`. It **skips any tool whose licence forbids resale**. FRED, for example, is marked non-commercial.
 
 Then:
 
@@ -158,6 +158,20 @@ Give each agent a name that is unique and tied to its source. Ideas for the next
 | Label Watch | `openfda`, `fda-devices` | openFDA |
 | Contract Compass | `usaspending`, `samgov` | USAspending, SAM.gov |
 | Trial Scout | `clinicaltrials` | ClinicalTrials.gov |
+
+## Data terms (Pipeworx permission)
+
+Pipeworx has given non-exclusive, revocable permission to resell its data through these agents, on five conditions. The code enforces each one where it can.
+
+| Condition | How it is met |
+|---|---|
+| 1. Every upstream call is paid (x402 or our key), never the anonymous tier | `src/core/upstream.ts`: no `PIPEWORX_API_KEY`, no start. A response served on the anonymous tier is refused, and the buyer is not charged. |
+| 2. Only sources licensed for commercial use | `new-agent` skips restricted tools, and the server refuses to load any tool marked `restricted` |
+| 3. Brand as Pipeworx.io / Pipeworx Data. Credit the source, and say the data comes via Pipeworx | Every page, `llms.txt`, MCP instructions and API response credits the original source "via Pipeworx Data" |
+| 4. Pull an agent if asked | `npm run pull -- <slug>` hides the listing and stops the runtime |
+| 5. Share call volume per agent monthly | `npm run usage -- --month YYYY-MM` counts paid calls per agent from on-chain settlements. Add `--csv` for a file. |
+
+New sources stay subject to condition 2. Check each source's licence before adding an agent for it.
 
 ## Endpoints
 
@@ -201,11 +215,11 @@ src/
     payments.ts            x402 verify → run → settle (CDP facilitator)
     mcp.ts  a2a.ts         protocol handlers
     seo.ts                 pages, JSON-LD, llms.txt, sitemap, discovery docs
-    tools.ts upstream.ts   tool runner + mojibake/Pipeworx client
+    tools.ts upstream.ts   tool runner + Pipeworx client (paid calls only)
     oneclaw.ts             agent token + vault secrets
     types.ts               agent config schema (zod) + licence guard
 scripts/
-  new-agent.ts register.ts vault.ts wallets.ts sweep.ts
+  new-agent.ts register.ts vault.ts wallets.ts sweep.ts pull.ts usage.ts bundle.mjs
 test/agent.test.ts         offline tests, including the money paths
 ```
 
@@ -220,7 +234,6 @@ test/agent.test.ts         offline tests, including the money paths
 - `1claw.eth` resolves to the treasury address.
 
 **Open items**
-- **Data resale rights.** The mojibake / Pipeworx terms ban reselling access without permission. Some sources are non-commercial only. Written permission is needed before mainnet.
 - **End-to-end testnet purchase.** No real payment has been settled yet. Next step: fund a throwaway buyer with Base Sepolia USDC and buy one call against the live agent.
 - **Guardrails.** They must be set in the 1Claw dashboard. Still to confirm: whether `tx_to_allowlist` checks the recipient of an ERC-20 transfer or only the contract address, and whether `"base"` is accepted in `tx_allowed_chains`.
 - **Sweep.** `gasless: true` assumes 1Claw sponsors gas, because agent wallets hold no ETH. This has not been run yet.

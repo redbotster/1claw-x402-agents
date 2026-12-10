@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** Upstream data provider credit. Pipeworx asks to be named "Pipeworx Data" / Pipeworx.io. */
+export const DATA_PROVIDER = { name: "Pipeworx Data", url: "https://pipeworx.io" } as const;
+
 /**
  * How the upstream data may be redistributed. Only `public-domain` and
  * `permitted` tools can be sold; `restricted` tools are refused at boot.

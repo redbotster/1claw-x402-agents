@@ -21947,6 +21947,7 @@ function date4(params) {
 }
 
 // src/core/types.ts
+var DATA_PROVIDER = { name: "Pipeworx Data", url: "https://pipeworx.io" };
 var Redistribution = external_exports.enum(["public-domain", "permitted", "restricted"]);
 var ToolSpec = external_exports.object({
   /** Public tool name this agent exposes (MCP tool name, A2A skill id, REST path). */
@@ -25894,6 +25895,11 @@ var UpstreamError = class extends Error {
   status;
 };
 function pipeworx(env, fetchImpl = fetch) {
+  if (!env.PIPEWORX_API_KEY && !env.ALLOW_ANONYMOUS_UPSTREAM) {
+    throw new UpstreamError(
+      "PIPEWORX_API_KEY is required: Pipeworx permits this service only with paid upstream calls. Put the key in the 1Claw vault at pipeworx/api-key (npm run vault) or in .env."
+    );
+  }
   return {
     async call(tool, args) {
       const res = await fetchImpl(`${env.PIPEWORX_BASE_URL}/v1/tools/${encodeURIComponent(tool)}`, {
@@ -25906,6 +25912,10 @@ function pipeworx(env, fetchImpl = fetch) {
         body: JSON.stringify(args),
         signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS)
       });
+      const tier = res.headers.get("x-ratelimit-tier");
+      if (tier === "anonymous" && !env.ALLOW_ANONYMOUS_UPSTREAM) {
+        throw new UpstreamError("Pipeworx served this call on the anonymous tier; refusing it (paid calls only).", 402);
+      }
       const text = await res.text();
       if (!res.ok) throw new UpstreamError(`Upstream ${tool} failed: HTTP ${res.status} ${text.slice(0, 300)}`, res.status);
       try {
@@ -25952,6 +25962,7 @@ var ToolRunner = class {
         agent: this.agent.name,
         upstream: this.agent.upstream.sourceName,
         attribution: this.agent.upstream.attribution,
+        via: `${DATA_PROVIDER.name} (${DATA_PROVIDER.url})`,
         tool: tool.name,
         retrieved_at: (/* @__PURE__ */ new Date()).toISOString()
       }
@@ -26123,7 +26134,7 @@ async function handleOne(msg, ctx) {
         protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : SUPPORTED_PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: agent.slug, title: agent.name, version: agent.version },
-        instructions: `${agent.name}: ${agent.description} Each tools/call costs the listed USDC price via x402 (network ${ctx.paywall.network}). Data source: ${agent.upstream.attribution}`
+        instructions: `${agent.name}: ${agent.description} Each tools/call costs the listed USDC price via x402 (network ${ctx.paywall.network}). Data source: ${agent.upstream.attribution} Data comes via ${DATA_PROVIDER.name} (${DATA_PROVIDER.url}).`
       });
     }
     case "notifications/initialized":
@@ -26306,10 +26317,12 @@ var Env = external_exports.object({
   ONECLAW_AGENT_API_KEY: external_exports.string().optional(),
   /** Vault holding CDP / Pipeworx keys (see VAULT_SECRETS in oneclaw.ts). */
   ONECLAW_VAULT_ID: external_exports.string().optional(),
-  // ── Upstream (mojibake / Pipeworx) ────────────────────────────────────
+  // ── Upstream (Pipeworx Data) ───────────────────────────────────────────
   PIPEWORX_BASE_URL: external_exports.string().url().default("https://gateway.pipeworx.io"),
   PIPEWORX_API_KEY: external_exports.string().optional(),
-  UPSTREAM_TIMEOUT_MS: external_exports.coerce.number().default(3e4)
+  UPSTREAM_TIMEOUT_MS: external_exports.coerce.number().default(3e4),
+  /** Tests and local experiments only. Pipeworx requires every production call to be paid. */
+  ALLOW_ANONYMOUS_UPSTREAM: external_exports.enum(["true", "false"]).default("false").transform((v) => v === "true")
 });
 function loadDotEnv(file2 = ".env") {
   if (typeof process.loadEnvFile !== "function") return;
@@ -26356,7 +26369,7 @@ function defaultFaq(agent, paywall) {
     },
     {
       q: `Where does the data come from?`,
-      a: `${agent.upstream.attribution} Data is fetched live through the mojibake.ai data layer at the time of each call.`
+      a: `${agent.upstream.attribution} Data comes via ${DATA_PROVIDER.name} (pipeworx.io), fetched live at the time of each call.`
     }
   ];
 }
@@ -26400,7 +26413,7 @@ dt{font-weight:600;margin-top:1em}dd{margin:0;color:var(--muted)}
 ${opts.body}
 <footer>
 ${esc2(agent.name)} is listed on the <a href="${DIRECTORY}">1Claw agent directory</a>. Data: ${esc2(agent.upstream.attribution)}
-via <a href="https://mojibake.ai/">mojibake.ai</a>. Machine-readable: <a href="/llms.txt">llms.txt</a> \xB7
+Data comes via <a href="${DATA_PROVIDER.url}">${DATA_PROVIDER.name}</a> (Pipeworx.io). Machine-readable: <a href="/llms.txt">llms.txt</a> \xB7
 <a href="/.well-known/agent-card.json">A2A card</a> \xB7 <a href="/.well-known/mcp/server-card.json">MCP card</a> \xB7
 <a href="/openapi.json">OpenAPI</a> \xB7 <a href="/.well-known/x402">x402</a>
 </footer>
@@ -26435,6 +26448,7 @@ function landingPage(agent, baseUrl, paywall) {
 <h2>What ${esc2(agent.name)} can do</h2>
 <table><thead><tr><th>Tool</th><th>Returns</th><th>Price per call</th></tr></thead><tbody>${rows}</tbody></table>
 <p>Prices are paid in USDC on ${esc2(net)} with x402. No sign-up, no API key. You are charged only when data is returned.</p>
+<p>Data from <a href="${esc2(agent.upstream.sourceUrl)}">${esc2(agent.upstream.sourceName)}</a>, delivered via <a href="${DATA_PROVIDER.url}">${DATA_PROVIDER.name}</a> (Pipeworx.io).</p>
 
 <h2>Connect</h2>
 ${connectSnippets(agent, baseUrl, agent.tools[0])}
@@ -26458,7 +26472,12 @@ ${connectSnippets(agent, baseUrl, agent.tools[0])}
         termsOfService: `${baseUrl}/llms.txt`,
         keywords: agent.keywords.join(", "),
         provider: { "@type": "Organization", name: "1Claw Directory", url: DIRECTORY },
-        isBasedOn: { "@type": "Dataset", name: agent.upstream.sourceName, url: agent.upstream.sourceUrl },
+        isBasedOn: {
+          "@type": "Dataset",
+          name: agent.upstream.sourceName,
+          url: agent.upstream.sourceUrl,
+          provider: { "@type": "Organization", name: DATA_PROVIDER.name, url: DATA_PROVIDER.url }
+        },
         potentialAction: agent.tools.map((t) => ({ "@type": "ConsumeAction", name: t.title, target: `${baseUrl}/v1/tools/${t.name}` })),
         offers: agent.tools.map((t) => ({
           "@type": "Offer",
@@ -26494,7 +26513,7 @@ ${props.map(([k, v]) => `<tr><td><code>${esc2(k)}</code>${required2.has(k) ? " *
 ${tool.examples.length ? `<h2>Examples</h2>${tool.examples.map((e) => `<pre><code>${esc2(JSON.stringify(e, null, 2))}</code></pre>`).join("")}` : ""}
 <h2>Call it</h2>
 ${connectSnippets(agent, baseUrl, tool)}
-<p>Data license: ${esc2(tool.license.note)}</p>`;
+<p>Data from <a href="${esc2(agent.upstream.sourceUrl)}">${esc2(agent.upstream.sourceName)}</a>, via <a href="${DATA_PROVIDER.url}">${DATA_PROVIDER.name}</a>. Data license: ${esc2(tool.license.note)}</p>`;
   return layout(agent, {
     title: `${tool.title} | ${agent.name}`,
     description: `${tool.summary} ${tool.price} USDC per call via x402.`.slice(0, 300),
@@ -26529,7 +26548,7 @@ function llmsTxt(agent, baseUrl, paywall) {
 ${agent.about}
 
 Payment: every call costs the listed price in USDC on ${NETWORKS[paywall.network].name} (${paywall.network}) via x402. Payments go directly to this agent's wallet ${paywall.payTo}. No API key or account.
-Data source: ${agent.upstream.attribution}
+Data source: ${agent.upstream.attribution} Data comes via ${DATA_PROVIDER.name} (${DATA_PROVIDER.url}).
 
 ## Interfaces
 - [MCP server](${baseUrl}/mcp): Streamable HTTP. tools/list is free; tools/call needs params._meta["x402/payment"].
@@ -26542,7 +26561,7 @@ ${agent.tools.map((t) => `- [${t.name}](${baseUrl}/tools/${t.name}): ${t.summary
 
 ## Optional
 - [1Claw agent directory](${DIRECTORY})
-- [mojibake.ai](https://mojibake.ai/)
+- [${DATA_PROVIDER.name}](${DATA_PROVIDER.url}): the data layer this agent uses
 `;
 }
 function robotsTxt(baseUrl) {

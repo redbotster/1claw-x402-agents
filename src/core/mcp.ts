@@ -10,6 +10,7 @@
  */
 import type { PaymentPayload } from "@x402/core/types";
 import type { Paywall } from "./payments.js";
+import { DATA_PROVIDER } from "./types.js";
 import { ToolInputError, type ToolRunner } from "./tools.js";
 
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -48,7 +49,7 @@ async function handleOne(msg: unknown, ctx: McpContext): Promise<unknown | undef
         serverInfo: { name: agent.slug, title: agent.name, version: agent.version },
         instructions:
           `${agent.name}: ${agent.description} Each tools/call costs the listed USDC price via x402 ` +
-          `(network ${ctx.paywall.network}). Data source: ${agent.upstream.attribution}`,
+          `(network ${ctx.paywall.network}). Data source: ${agent.upstream.attribution} Data comes via ${DATA_PROVIDER.name} (${DATA_PROVIDER.url}).`,
       });
     }
     case "notifications/initialized":

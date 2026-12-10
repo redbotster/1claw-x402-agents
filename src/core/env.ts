@@ -44,10 +44,15 @@ const Env = z.object({
   /** Vault holding CDP / Pipeworx keys (see VAULT_SECRETS in oneclaw.ts). */
   ONECLAW_VAULT_ID: z.string().optional(),
 
-  // ── Upstream (mojibake / Pipeworx) ────────────────────────────────────
+  // ── Upstream (Pipeworx Data) ───────────────────────────────────────────
   PIPEWORX_BASE_URL: z.string().url().default("https://gateway.pipeworx.io"),
   PIPEWORX_API_KEY: z.string().optional(),
   UPSTREAM_TIMEOUT_MS: z.coerce.number().default(30_000),
+  /** Tests and local experiments only. Pipeworx requires every production call to be paid. */
+  ALLOW_ANONYMOUS_UPSTREAM: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
 });
 export type Env = z.infer<typeof Env>;
 

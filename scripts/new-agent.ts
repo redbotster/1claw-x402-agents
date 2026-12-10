@@ -1,5 +1,5 @@
 /**
- * Scaffold a specialized agent from a mojibake (Pipeworx) pack.
+ * Scaffold a specialized agent from a Pipeworx Data pack.
  *
  *   npm run new-agent -- --slug edgar-ledger --name "Edgar Ledger" --pack edgar \
  *     --tools edgar_company_snapshot,edgar_search_filings \
@@ -79,7 +79,7 @@ for (const name of toolNames) {
     license:
       cost.category === "gov"
         ? { redistribution: "public-domain", note: `US government data (${a["source-name"]}); not subject to copyright.` }
-        : { redistribution: "permitted", note: `Upstream category "${cost.category ?? "unknown"}". Confirm resale rights with mojibake before going live.` },
+        : { redistribution: "permitted", note: `Upstream category "${cost.category ?? "unknown"}". Confirm this source allows commercial use before going live (Pipeworx permission condition 2).` },
   });
 }
 
@@ -95,13 +95,13 @@ const cfg = parseAgentConfig({
   description:
     a.description ??
     `${a.name} gives AI agents live ${a["source-name"]} data over MCP, A2A and HTTP. Pay per call in USDC with x402, no API key.`,
-  about: `${a.name} is a specialized data agent on the 1Claw directory. It answers with live ${a["source-name"]} data from the mojibake.ai data layer. TODO: two or three sentences on who uses this and why.`,
+  about: `${a.name} is a specialized data agent on the 1Claw directory. It answers with live ${a["source-name"]} data, delivered via Pipeworx Data (pipeworx.io). TODO: two or three sentences on who uses this and why.`,
   upstream: {
     provider: "pipeworx",
     pack: a.pack,
     sourceName: a["source-name"],
     sourceUrl: a["source-url"],
-    attribution: `Source: ${a["source-name"]} (${a["source-url"]}).`,
+    attribution: `Source: ${a["source-name"]} (${a["source-url"]}).`, // the page adds "via Pipeworx Data"
   },
   tags: [a.pack!, "x402", "mcp", "a2a", "data"].slice(0, 10),
   keywords: [a["source-name"]!, `${a["source-name"]} API`, `${a["source-name"]} MCP server`, "x402", "AI agent data"],

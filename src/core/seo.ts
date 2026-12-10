@@ -5,7 +5,7 @@
  */
 import { NETWORKS } from "./env.js";
 import type { Paywall } from "./payments.js";
-import type { AgentConfig, ToolSpec } from "./types.js";
+import { DATA_PROVIDER, type AgentConfig, type ToolSpec } from "./types.js";
 
 const DIRECTORY = "https://1claw.co/directory";
 
@@ -32,7 +32,7 @@ export function defaultFaq(agent: AgentConfig, paywall: Paywall): Array<{ q: str
     },
     {
       q: `Where does the data come from?`,
-      a: `${agent.upstream.attribution} Data is fetched live through the mojibake.ai data layer at the time of each call.`,
+      a: `${agent.upstream.attribution} Data comes via ${DATA_PROVIDER.name} (pipeworx.io), fetched live at the time of each call.`,
     },
   ];
 }
@@ -77,7 +77,7 @@ dt{font-weight:600;margin-top:1em}dd{margin:0;color:var(--muted)}
 ${opts.body}
 <footer>
 ${esc(agent.name)} is listed on the <a href="${DIRECTORY}">1Claw agent directory</a>. Data: ${esc(agent.upstream.attribution)}
-via <a href="https://mojibake.ai/">mojibake.ai</a>. Machine-readable: <a href="/llms.txt">llms.txt</a> ·
+Data comes via <a href="${DATA_PROVIDER.url}">${DATA_PROVIDER.name}</a> (Pipeworx.io). Machine-readable: <a href="/llms.txt">llms.txt</a> ·
 <a href="/.well-known/agent-card.json">A2A card</a> · <a href="/.well-known/mcp/server-card.json">MCP card</a> ·
 <a href="/openapi.json">OpenAPI</a> · <a href="/.well-known/x402">x402</a>
 </footer>
@@ -116,6 +116,7 @@ export function landingPage(agent: AgentConfig, baseUrl: string, paywall: Paywal
 <h2>What ${esc(agent.name)} can do</h2>
 <table><thead><tr><th>Tool</th><th>Returns</th><th>Price per call</th></tr></thead><tbody>${rows}</tbody></table>
 <p>Prices are paid in USDC on ${esc(net)} with x402. No sign-up, no API key. You are charged only when data is returned.</p>
+<p>Data from <a href="${esc(agent.upstream.sourceUrl)}">${esc(agent.upstream.sourceName)}</a>, delivered via <a href="${DATA_PROVIDER.url}">${DATA_PROVIDER.name}</a> (Pipeworx.io).</p>
 
 <h2>Connect</h2>
 ${connectSnippets(agent, baseUrl, agent.tools[0]!)}
@@ -140,7 +141,12 @@ ${connectSnippets(agent, baseUrl, agent.tools[0]!)}
         termsOfService: `${baseUrl}/llms.txt`,
         keywords: agent.keywords.join(", "),
         provider: { "@type": "Organization", name: "1Claw Directory", url: DIRECTORY },
-        isBasedOn: { "@type": "Dataset", name: agent.upstream.sourceName, url: agent.upstream.sourceUrl },
+        isBasedOn: {
+          "@type": "Dataset",
+          name: agent.upstream.sourceName,
+          url: agent.upstream.sourceUrl,
+          provider: { "@type": "Organization", name: DATA_PROVIDER.name, url: DATA_PROVIDER.url },
+        },
         potentialAction: agent.tools.map((t) => ({ "@type": "ConsumeAction", name: t.title, target: `${baseUrl}/v1/tools/${t.name}` })),
         offers: agent.tools.map((t) => ({
           "@type": "Offer",
@@ -177,7 +183,7 @@ ${props.map(([k, v]) => `<tr><td><code>${esc(k)}</code>${required.has(k) ? " *" 
 ${tool.examples.length ? `<h2>Examples</h2>${tool.examples.map((e) => `<pre><code>${esc(JSON.stringify(e, null, 2))}</code></pre>`).join("")}` : ""}
 <h2>Call it</h2>
 ${connectSnippets(agent, baseUrl, tool)}
-<p>Data license: ${esc(tool.license.note)}</p>`;
+<p>Data from <a href="${esc(agent.upstream.sourceUrl)}">${esc(agent.upstream.sourceName)}</a>, via <a href="${DATA_PROVIDER.url}">${DATA_PROVIDER.name}</a>. Data license: ${esc(tool.license.note)}</p>`;
 
   return layout(agent, {
     title: `${tool.title} | ${agent.name}`,
@@ -214,7 +220,7 @@ export function llmsTxt(agent: AgentConfig, baseUrl: string, paywall: Paywall): 
 ${agent.about}
 
 Payment: every call costs the listed price in USDC on ${NETWORKS[paywall.network].name} (${paywall.network}) via x402. Payments go directly to this agent's wallet ${paywall.payTo}. No API key or account.
-Data source: ${agent.upstream.attribution}
+Data source: ${agent.upstream.attribution} Data comes via ${DATA_PROVIDER.name} (${DATA_PROVIDER.url}).
 
 ## Interfaces
 - [MCP server](${baseUrl}/mcp): Streamable HTTP. tools/list is free; tools/call needs params._meta["x402/payment"].
@@ -227,7 +233,7 @@ ${agent.tools.map((t) => `- [${t.name}](${baseUrl}/tools/${t.name}): ${t.summary
 
 ## Optional
 - [1Claw agent directory](${DIRECTORY})
-- [mojibake.ai](https://mojibake.ai/)
+- [${DATA_PROVIDER.name}](${DATA_PROVIDER.url}): the data layer this agent uses
 `;
 }
 

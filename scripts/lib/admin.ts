@@ -15,6 +15,8 @@ export interface AgentState {
   runtimeId?: string;
   publicUrl?: string;
   treasury?: string;
+  /** Set by `npm run pull`. */
+  pulledAt?: string;
   updatedAt: string;
 }
 export type State = Record<string, AgentState>;

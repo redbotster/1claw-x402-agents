@@ -8,7 +8,7 @@ import { createAgentApp } from "../src/core/app.js";
 import { loadEnv } from "../src/core/env.js";
 import { Paywall } from "../src/core/payments.js";
 import { parseAgentConfig } from "../src/core/types.js";
-import type { Upstream } from "../src/core/upstream.js";
+import { pipeworx, type Upstream } from "../src/core/upstream.js";
 import { resolvePayoutWallet, WalletError } from "../src/core/wallet.js";
 
 const WALLET = "0x1111111111111111111111111111111111111111" as const;
@@ -55,6 +55,23 @@ describe("agent configs", () => {
     const cfg = structuredClone(loadAgent("edgar-ledger")) as any;
     cfg.tools[0].license.redistribution = "restricted";
     expect(() => parseAgentConfig(cfg)).toThrow(/cannot be resold/);
+  });
+});
+
+describe("Pipeworx paid-only upstream", () => {
+  it("refuses to start without a Pipeworx key", () => {
+    expect(() => pipeworx(loadEnv({}))).toThrow(/PIPEWORX_API_KEY is required/);
+  });
+  it("sends the key and refuses anonymous-tier responses", async () => {
+    const seen: Array<Record<string, string>> = [];
+    const fake = (tier: string) =>
+      (async (_u: string, init: RequestInit) => {
+        seen.push(init.headers as Record<string, string>);
+        return new Response("{}", { status: 200, headers: { "x-ratelimit-tier": tier } });
+      }) as unknown as typeof fetch;
+    await expect(pipeworx(loadEnv({ PIPEWORX_API_KEY: "k" }), fake("byo")).call("t", {})).resolves.toEqual({});
+    expect(seen[0]!["X-API-Key"]).toBe("k");
+    await expect(pipeworx(loadEnv({ PIPEWORX_API_KEY: "k" }), fake("anonymous")).call("t", {})).rejects.toThrow(/anonymous tier/);
   });
 });
 

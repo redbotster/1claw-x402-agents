@@ -1,7 +1,7 @@
 {
   "name": "1claw-x402-agents",
   "version": "1.0.0",
-  "description": "Paid x402 data agents for the 1Claw directory, serving mojibake.ai data over MCP, A2A and HTTP",
+  "description": "Paid x402 data agents for the 1Claw directory, serving Pipeworx Data over MCP, A2A and HTTP",
   "main": "index.js",
   "scripts": {
     "test": "vitest run",
@@ -14,7 +14,9 @@
     "build": "tsc -p tsconfig.build.json",
     "vault": "tsx scripts/vault.ts",
     "sweep": "tsx scripts/sweep.ts",
-    "bundle": "node scripts/bundle.mjs"
+    "bundle": "node scripts/bundle.mjs",
+    "pull": "tsx scripts/pull.ts",
+    "usage": "tsx scripts/usage.ts"
   },
   "keywords": [],
   "author": "",
