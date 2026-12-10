@@ -16,7 +16,8 @@
     "sweep": "tsx scripts/sweep.ts",
     "bundle": "node scripts/bundle.mjs",
     "pull": "tsx scripts/pull.ts",
-    "usage": "tsx scripts/usage.ts"
+    "usage": "tsx scripts/usage.ts",
+    "buy": "tsx scripts/buy.ts"
   },
   "keywords": [],
   "author": "",
@@ -32,6 +33,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@x402/fetch": "^2.33.0",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

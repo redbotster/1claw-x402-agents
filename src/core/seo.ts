@@ -76,7 +76,7 @@ dt{font-weight:600;margin-top:1em}dd{margin:0;color:var(--muted)}
 <body><main>
 ${opts.body}
 <footer>
-${esc(agent.name)} is listed on the <a href="${DIRECTORY}">1Claw agent directory</a>. Data: ${esc(agent.upstream.attribution)}
+${esc(agent.name)} is listed on the <a href="${DIRECTORY}">1Claw agent directory</a>. ${esc(agent.upstream.attribution)}
 Data comes via <a href="${DATA_PROVIDER.url}">${DATA_PROVIDER.name}</a> (Pipeworx.io). Machine-readable: <a href="/llms.txt">llms.txt</a> ·
 <a href="/.well-known/agent-card.json">A2A card</a> · <a href="/.well-known/mcp/server-card.json">MCP card</a> ·
 <a href="/openapi.json">OpenAPI</a> · <a href="/.well-known/x402">x402</a>
@@ -220,7 +220,7 @@ export function llmsTxt(agent: AgentConfig, baseUrl: string, paywall: Paywall): 
 ${agent.about}
 
 Payment: every call costs the listed price in USDC on ${NETWORKS[paywall.network].name} (${paywall.network}) via x402. Payments go directly to this agent's wallet ${paywall.payTo}. No API key or account.
-Data source: ${agent.upstream.attribution} Data comes via ${DATA_PROVIDER.name} (${DATA_PROVIDER.url}).
+${agent.upstream.attribution} Data comes via ${DATA_PROVIDER.name} (${DATA_PROVIDER.url}).
 
 ## Interfaces
 - [MCP server](${baseUrl}/mcp): Streamable HTTP. tools/list is free; tools/call needs params._meta["x402/payment"].
