@@ -30,6 +30,9 @@ export interface PaywallOptions {
   log?: (event: Record<string, unknown>) => void;
 }
 
+/** What the public (free) pages need to show prices: available before payments are set up. */
+export type PublicPricing = Pick<Paywall, "network" | "payTo">;
+
 export class Paywall {
   readonly payTo: `0x${string}`;
   readonly network: NetworkId;

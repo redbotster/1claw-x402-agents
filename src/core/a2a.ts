@@ -14,7 +14,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { PaymentPayload } from "@x402/core/types";
-import type { Paywall } from "./payments.js";
+import type { Paywall, PublicPricing } from "./payments.js";
 import { ToolInputError, type ToolRunner } from "./tools.js";
 import type { AgentConfig } from "./types.js";
 
@@ -60,7 +60,7 @@ export class TaskStore {
   }
 }
 
-export function agentCard(agent: AgentConfig, baseUrl: string, paywall: Paywall) {
+export function agentCard(agent: AgentConfig, baseUrl: string, paywall: PublicPricing) {
   return {
     protocolVersion: "0.3.0",
     name: agent.name,

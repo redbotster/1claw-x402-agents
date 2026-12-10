@@ -9,7 +9,7 @@ import { cors } from "hono/cors";
 import { agentCard, handleA2a, TaskStore } from "./a2a.js";
 import { handleMcp } from "./mcp.js";
 import { authInUse } from "./oneclaw.js";
-import type { Paywall } from "./payments.js";
+import type { Paywall, PublicPricing } from "./payments.js";
 import * as seo from "./seo.js";
 import { ToolInputError, ToolRunner } from "./tools.js";
 import type { AgentConfig } from "./types.js";
@@ -38,24 +38,7 @@ export function createAgentApp({ agent, baseUrl, paywall, upstream, wallet }: Ag
     }),
   );
 
-  // ── Human + crawler surfaces ────────────────────────────────────────────
-  const html = (c: Context, body: string) =>
-    c.html(body, 200, { "Cache-Control": "public, max-age=300, s-maxage=3600" });
-  app.get("/", (c) => html(c, seo.landingPage(agent, baseUrl, paywall)));
-  app.get("/tools/:name", (c) => {
-    const tool = runner.get(c.req.param("name")!);
-    return tool ? html(c, seo.toolPage(agent, tool, baseUrl, paywall)) : c.notFound();
-  });
-  app.get("/llms.txt", (c) => c.text(seo.llmsTxt(agent, baseUrl, paywall)));
-  app.get("/robots.txt", (c) => c.text(seo.robotsTxt(baseUrl)));
-  app.get("/sitemap.xml", (c) => c.body(seo.sitemapXml(agent, baseUrl), 200, { "Content-Type": "application/xml" }));
-  app.get("/icon.svg", (c) => c.body(seo.iconSvg(agent), 200, { "Content-Type": "image/svg+xml" }));
-  app.get("/openapi.json", (c) => c.json(seo.openApi(agent, baseUrl, paywall)));
-
-  // ── Discovery ───────────────────────────────────────────────────────────
-  const card = () => agentCard(agent, baseUrl, paywall);
-  app.get("/.well-known/agent-card.json", (c) => c.json(card()));
-  app.get("/.well-known/agent.json", (c) => c.json(card()));
+  mountPublicRoutes(app, agent, baseUrl, paywall);
   app.get("/.well-known/x402", async (c) => c.json(await seo.x402Discovery(agent, paywall)));
   app.get("/.well-known/mcp/server-card.json", (c) => c.json(seo.mcpServerCard(agent, baseUrl, paywall)));
   app.get("/.well-known/mcp.json", (c) => c.json(seo.mcpServerCard(agent, baseUrl, paywall)));
@@ -119,4 +102,37 @@ function headerPayment(c: Context): PaymentPayload | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Free pages and discovery documents. They need only the agent config and its pricing, so the
+ * boot shim serves them while the vault, wallet check and facilitator are still being set up.
+ */
+export function mountPublicRoutes(app: Hono, agent: AgentConfig, baseUrl: string, pricing: PublicPricing) {
+  // ── Human + crawler surfaces ────────────────────────────────────────────
+  const html = (c: Context, body: string) =>
+    c.html(body, 200, { "Cache-Control": "public, max-age=300, s-maxage=3600" });
+  app.get("/", (c) => html(c, seo.landingPage(agent, baseUrl, pricing)));
+  app.get("/tools/:name", (c) => {
+    const tool = agent.tools.find((t) => t.name === c.req.param("name"));
+    return tool ? html(c, seo.toolPage(agent, tool, baseUrl, pricing)) : c.notFound();
+  });
+  app.get("/llms.txt", (c) => c.text(seo.llmsTxt(agent, baseUrl, pricing)));
+  app.get("/robots.txt", (c) => c.text(seo.robotsTxt(baseUrl)));
+  app.get("/sitemap.xml", (c) => c.body(seo.sitemapXml(agent, baseUrl), 200, { "Content-Type": "application/xml" }));
+  app.get("/icon.svg", (c) => c.body(seo.iconSvg(agent), 200, { "Content-Type": "image/svg+xml" }));
+  app.get("/openapi.json", (c) => c.json(seo.openApi(agent, baseUrl, pricing)));
+
+  // ── Discovery ───────────────────────────────────────────────────────────
+  const card = () => agentCard(agent, baseUrl, pricing);
+  app.get("/.well-known/agent-card.json", (c) => c.json(card()));
+  app.get("/.well-known/agent.json", (c) => c.json(card()));
+}
+
+/** App served during startup: public pages only. Paid and live routes answer 503 + Retry-After. */
+export function createStartingApp(agent: AgentConfig, baseUrl: string, pricing: PublicPricing) {
+  const app = new Hono();
+  app.use("*", cors({ origin: "*" }));
+  mountPublicRoutes(app, agent, baseUrl, pricing);
+  return app;
 }

@@ -2,13 +2,16 @@
  * Entry point. Binds the port first, then initializes, so the platform's health check
  * can always reach us and a failed start is visible on GET /health instead of in locked logs.
  *
- * Fail-closed for money: until the payout wallet is verified, every route except /health
- * answers 503 and nothing can be bought.
+ * Fast first paint: the free pages and discovery documents only need agent.json, so they are
+ * served at once while the vault, wallet check and facilitator are set up (~25 s on a cold start).
+ *
+ * Fail-closed for money: until the payout wallet is verified, paid and live routes answer 503
+ * with Retry-After and nothing can be bought. If startup fails, the free pages are withdrawn too.
  */
 import { serve } from "@hono/node-server";
 import type { Hono } from "hono";
 import { loadAgent } from "./agents.js";
-import { createAgentApp } from "./core/app.js";
+import { createAgentApp, createStartingApp } from "./core/app.js";
 import { loadDotEnv, loadEnv, publicUrl } from "./core/env.js";
 import { withVaultSecrets } from "./core/oneclaw.js";
 import { facilitatorName, Paywall } from "./core/payments.js";
@@ -20,6 +23,7 @@ const env0 = loadEnv();
 const startedAt = new Date().toISOString();
 let app: Hono | undefined;
 let failure: string | undefined;
+const starting = startingApp();
 
 const boot = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify({ agent: env0.AGENT, node: process.version, startedAt, ...body }), {
@@ -34,7 +38,8 @@ serve(
       if (app) return app.fetch(req);
       const health = new URL(req.url).pathname.replace(/\/+$/, "") in { "/health": 1, "/healthz": 1 };
       if (failure) return health ? boot(200, { ok: false, status: "failed", error: failure }) : boot(503, { error: "unavailable" });
-      return health ? boot(200, { ok: false, status: "starting" }) : boot(503, { error: "starting" });
+      if (health) return boot(200, { ok: false, status: "starting" });
+      return starting ? Promise.resolve(starting.fetch(req)).then((res: Response) => (res.status === 404 ? retryLater() : res)) : retryLater();
     },
   },
   () => console.log(JSON.stringify({ event: "listening", port: env0.PORT, node: process.version })),
@@ -63,4 +68,24 @@ try {
   // Stay up so the error can be read on /health; nothing is sellable in this state.
   failure = e instanceof Error ? e.message : String(e);
   console.error(JSON.stringify({ event: "start_failed", error: failure }));
+}
+
+function retryLater() {
+  const res = boot(503, { error: "starting", retryAfterSeconds: 15 });
+  res.headers.set("Retry-After", "15");
+  return res;
+}
+
+/** Public pages from agent.json alone. Shows the configured PAY_TO, which startup then verifies. */
+function startingApp(): Hono | undefined {
+  try {
+    if (!env0.PAY_TO) return undefined;
+    const agent = loadAgent(env0.AGENT);
+    return createStartingApp(agent, publicUrl(env0, agent.slug), {
+      network: env0.X402_NETWORK,
+      payTo: env0.PAY_TO as `0x${string}`,
+    });
+  } catch {
+    return undefined;
+  }
 }

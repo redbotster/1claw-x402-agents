@@ -4,7 +4,7 @@ import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
 import { ExactEvmScheme } from "@x402/evm/exact/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAgent, listAgentSlugs } from "../src/agents.js";
-import { createAgentApp } from "../src/core/app.js";
+import { createAgentApp, createStartingApp } from "../src/core/app.js";
 import { loadEnv } from "../src/core/env.js";
 import { Paywall } from "../src/core/payments.js";
 import { parseAgentConfig } from "../src/core/types.js";
@@ -72,6 +72,17 @@ describe("Pipeworx paid-only upstream", () => {
     await expect(pipeworx(loadEnv({ PIPEWORX_API_KEY: "k" }), fake("byo")).call("t", {})).resolves.toEqual({});
     expect(seen[0]!["X-API-Key"]).toBe("k");
     await expect(pipeworx(loadEnv({ PIPEWORX_API_KEY: "k" }), fake("anonymous")).call("t", {})).rejects.toThrow(/anonymous tier/);
+  });
+});
+
+describe("starting app", () => {
+  it("serves free pages before payments are ready, never paid routes", async () => {
+    const agent = loadAgent("edgar-ledger");
+    const app = createStartingApp(agent, "https://x.test", { network: "eip155:84532", payTo: "0x234685e642A965888682d22D11B669c4aE2C3503" });
+    expect((await app.request("/")).status).toBe(200);
+    expect((await app.request("/.well-known/agent-card.json")).status).toBe(200);
+    expect((await app.request("/v1/tools/edgar_company_snapshot", { method: "POST" })).status).toBe(404);
+    expect((await app.request("/mcp", { method: "POST" })).status).toBe(404);
   });
 });
 

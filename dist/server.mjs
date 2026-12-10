@@ -26659,20 +26659,7 @@ function createAgentApp({ agent, baseUrl, paywall, upstream, wallet }) {
       exposeHeaders: ["PAYMENT-REQUIRED", "PAYMENT-RESPONSE"]
     })
   );
-  const html = (c, body) => c.html(body, 200, { "Cache-Control": "public, max-age=300, s-maxage=3600" });
-  app2.get("/", (c) => html(c, landingPage(agent, baseUrl, paywall)));
-  app2.get("/tools/:name", (c) => {
-    const tool = runner.get(c.req.param("name"));
-    return tool ? html(c, toolPage(agent, tool, baseUrl, paywall)) : c.notFound();
-  });
-  app2.get("/llms.txt", (c) => c.text(llmsTxt(agent, baseUrl, paywall)));
-  app2.get("/robots.txt", (c) => c.text(robotsTxt(baseUrl)));
-  app2.get("/sitemap.xml", (c) => c.body(sitemapXml(agent, baseUrl), 200, { "Content-Type": "application/xml" }));
-  app2.get("/icon.svg", (c) => c.body(iconSvg(agent), 200, { "Content-Type": "image/svg+xml" }));
-  app2.get("/openapi.json", (c) => c.json(openApi(agent, baseUrl, paywall)));
-  const card = () => agentCard(agent, baseUrl, paywall);
-  app2.get("/.well-known/agent-card.json", (c) => c.json(card()));
-  app2.get("/.well-known/agent.json", (c) => c.json(card()));
+  mountPublicRoutes(app2, agent, baseUrl, paywall);
   app2.get("/.well-known/x402", async (c) => c.json(await x402Discovery(agent, paywall)));
   app2.get("/.well-known/mcp/server-card.json", (c) => c.json(mcpServerCard(agent, baseUrl, paywall)));
   app2.get("/.well-known/mcp.json", (c) => c.json(mcpServerCard(agent, baseUrl, paywall)));
@@ -26729,6 +26716,28 @@ function headerPayment(c) {
   } catch {
     return void 0;
   }
+}
+function mountPublicRoutes(app2, agent, baseUrl, pricing) {
+  const html = (c, body) => c.html(body, 200, { "Cache-Control": "public, max-age=300, s-maxage=3600" });
+  app2.get("/", (c) => html(c, landingPage(agent, baseUrl, pricing)));
+  app2.get("/tools/:name", (c) => {
+    const tool = agent.tools.find((t) => t.name === c.req.param("name"));
+    return tool ? html(c, toolPage(agent, tool, baseUrl, pricing)) : c.notFound();
+  });
+  app2.get("/llms.txt", (c) => c.text(llmsTxt(agent, baseUrl, pricing)));
+  app2.get("/robots.txt", (c) => c.text(robotsTxt(baseUrl)));
+  app2.get("/sitemap.xml", (c) => c.body(sitemapXml(agent, baseUrl), 200, { "Content-Type": "application/xml" }));
+  app2.get("/icon.svg", (c) => c.body(iconSvg(agent), 200, { "Content-Type": "image/svg+xml" }));
+  app2.get("/openapi.json", (c) => c.json(openApi(agent, baseUrl, pricing)));
+  const card = () => agentCard(agent, baseUrl, pricing);
+  app2.get("/.well-known/agent-card.json", (c) => c.json(card()));
+  app2.get("/.well-known/agent.json", (c) => c.json(card()));
+}
+function createStartingApp(agent, baseUrl, pricing) {
+  const app2 = new Hono3();
+  app2.use("*", cors({ origin: "*" }));
+  mountPublicRoutes(app2, agent, baseUrl, pricing);
+  return app2;
 }
 
 // node_modules/jose/dist/webapi/lib/buffer_utils.js
@@ -28520,6 +28529,7 @@ var env0 = loadEnv();
 var startedAt = (/* @__PURE__ */ new Date()).toISOString();
 var app;
 var failure2;
+var starting = startingApp();
 var boot = (status, body) => new Response(JSON.stringify({ agent: env0.AGENT, node: process.version, startedAt, ...body }), {
   status,
   headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
@@ -28531,7 +28541,8 @@ serve(
       if (app) return app.fetch(req);
       const health = new URL(req.url).pathname.replace(/\/+$/, "") in { "/health": 1, "/healthz": 1 };
       if (failure2) return health ? boot(200, { ok: false, status: "failed", error: failure2 }) : boot(503, { error: "unavailable" });
-      return health ? boot(200, { ok: false, status: "starting" }) : boot(503, { error: "starting" });
+      if (health) return boot(200, { ok: false, status: "starting" });
+      return starting ? Promise.resolve(starting.fetch(req)).then((res) => res.status === 404 ? retryLater() : res) : retryLater();
     }
   },
   () => console.log(JSON.stringify({ event: "listening", port: env0.PORT, node: process.version }))
@@ -28558,4 +28569,21 @@ try {
 } catch (e) {
   failure2 = e instanceof Error ? e.message : String(e);
   console.error(JSON.stringify({ event: "start_failed", error: failure2 }));
+}
+function retryLater() {
+  const res = boot(503, { error: "starting", retryAfterSeconds: 15 });
+  res.headers.set("Retry-After", "15");
+  return res;
+}
+function startingApp() {
+  try {
+    if (!env0.PAY_TO) return void 0;
+    const agent = loadAgent(env0.AGENT);
+    return createStartingApp(agent, publicUrl(env0, agent.slug), {
+      network: env0.X402_NETWORK,
+      payTo: env0.PAY_TO
+    });
+  } catch {
+    return void 0;
+  }
 }

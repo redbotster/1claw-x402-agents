@@ -4,7 +4,7 @@
  * machine-readable discovery documents (x402, MCP server card).
  */
 import { NETWORKS } from "./env.js";
-import type { Paywall } from "./payments.js";
+import type { Paywall, PublicPricing } from "./payments.js";
 import { DATA_PROVIDER, type AgentConfig, type ToolSpec } from "./types.js";
 
 const DIRECTORY = "https://1claw.co/directory";
@@ -13,7 +13,7 @@ const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const jsonLd = (o: unknown) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
 
-export function defaultFaq(agent: AgentConfig, paywall: Paywall): Array<{ q: string; a: string }> {
+export function defaultFaq(agent: AgentConfig, paywall: PublicPricing): Array<{ q: string; a: string }> {
   const net = NETWORKS[paywall.network].name;
   const cheapest = agent.tools.map((t) => t.price).sort((a, b) => parseFloat(a.slice(1)) - parseFloat(b.slice(1)))[0];
   return [
@@ -98,7 +98,7 @@ POST ${esc(baseUrl)}/a2a  message/send  data part: {"skill":"${esc(tool.name)}",
 #   (any x402 client, e.g. @x402/fetch, does this for you)</code></pre>`;
 }
 
-export function landingPage(agent: AgentConfig, baseUrl: string, paywall: Paywall): string {
+export function landingPage(agent: AgentConfig, baseUrl: string, paywall: PublicPricing): string {
   const net = NETWORKS[paywall.network].name;
   const faq = defaultFaq(agent, paywall);
   const rows = agent.tools
@@ -166,7 +166,7 @@ ${connectSnippets(agent, baseUrl, agent.tools[0]!)}
   });
 }
 
-export function toolPage(agent: AgentConfig, tool: ToolSpec, baseUrl: string, paywall: Paywall): string {
+export function toolPage(agent: AgentConfig, tool: ToolSpec, baseUrl: string, paywall: PublicPricing): string {
   const props = Object.entries((tool.inputSchema.properties ?? {}) as Record<string, { type?: string; description?: string }>);
   const required = new Set((tool.inputSchema.required as string[] | undefined) ?? []);
   const body = `
@@ -212,7 +212,7 @@ ${connectSnippets(agent, baseUrl, tool)}
   });
 }
 
-export function llmsTxt(agent: AgentConfig, baseUrl: string, paywall: Paywall): string {
+export function llmsTxt(agent: AgentConfig, baseUrl: string, paywall: PublicPricing): string {
   return `# ${agent.name}
 
 > ${agent.description}
@@ -261,7 +261,7 @@ export function iconSvg(agent: AgentConfig): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#3b5bdb"/><text x="32" y="43" font-family="system-ui,sans-serif" font-size="32" font-weight="700" text-anchor="middle" fill="#fff">${letter}</text></svg>`;
 }
 
-export function openApi(agent: AgentConfig, baseUrl: string, paywall: Paywall) {
+export function openApi(agent: AgentConfig, baseUrl: string, paywall: PublicPricing) {
   return {
     openapi: "3.1.0",
     info: { title: agent.name, version: agent.version, description: `${agent.description}\n\nPaid per call via x402 (USDC, ${paywall.network}).` },
@@ -308,7 +308,7 @@ export async function x402Discovery(agent: AgentConfig, paywall: Paywall) {
   };
 }
 
-export function mcpServerCard(agent: AgentConfig, baseUrl: string, paywall: Paywall) {
+export function mcpServerCard(agent: AgentConfig, baseUrl: string, paywall: PublicPricing) {
   return {
     name: agent.slug,
     title: agent.name,
